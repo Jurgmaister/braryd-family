@@ -431,3 +431,87 @@ fieldset.innsyn .chip:not(.chip-on), fieldset.innsyn .ukedag:not(.ukedag-on) { o
 .skann-treff img { width: 52px; height: 52px; object-fit: contain; background: #fff; border-radius: 8px; }
 .skann-treff .vokse { display: flex; flex-direction: column; gap: 2px; }
 .skann-ikon { font-size: 28px; }
+
+/* ---------- Skjermvisning (#/skjerm) – 1920×1080 som skaleres til skjermen ---------- */
+body.skjerm-modus { cursor: none; overflow: hidden; background: #16261F; }
+.s-viewport { position: fixed; inset: 0; background: #16261F; overflow: hidden; }
+.s-scene {
+  position: absolute; left: 50%; top: 50%; width: 1920px; height: 1080px; transform-origin: center;
+  background: radial-gradient(1200px 700px at 85% -10%, #2F5D50 0%, #1E3A32 55%, #18302A 100%);
+  color: #F6F1E9; font-family: var(--font); padding: 36px 44px 34px; display: flex; flex-direction: column; gap: 24px;
+}
+.s-topp { display: flex; align-items: center; gap: 28px; height: 112px; }
+.s-klokke { font-size: 132px; font-weight: 700; letter-spacing: -0.04em; line-height: 1; font-variant-numeric: tabular-nums; }
+.s-dato { display: flex; flex-direction: column; font-size: 36px; line-height: 1.15; color: #DCE7E1; }
+.s-ukedag { font-weight: 700; color: #F6F1E9; text-transform: capitalize; font-size: 44px; }
+.s-vaer-naa { display: flex; align-items: center; gap: 18px; background: rgba(246, 241, 233, .08); border-radius: 28px; padding: 14px 30px 14px 22px; }
+.s-vaer-ikon { font-size: 84px; line-height: 1; }
+.s-vaer-temp { font-size: 92px; font-weight: 700; letter-spacing: -0.03em; line-height: 1; }
+.s-vaer-tekst { display: flex; flex-direction: column; font-size: 26px; color: #DCE7E1; }
+.s-vaer-tekst b { font-size: 32px; color: #F6F1E9; }
+.s-merke { font-size: 28px; font-weight: 700; color: #F3C969; letter-spacing: .02em; align-self: flex-start; margin-top: 8px; display: flex; flex-direction: column; align-items: flex-end; }
+.s-merke span { font-size: 14px; font-weight: 500; color: #B9C6BF; letter-spacing: 0; }
+
+.s-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: 660px 460px 1fr; gap: 24px; }
+.s-kort { background: #F6F1E9; color: #1F2A24; border-radius: 28px; padding: 22px 28px; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.s-tittel { font-size: 30px; font-weight: 700; margin: 0 0 12px; color: #2F5D50; }
+.s-tom { font-size: 24px; color: #8A8F88; }
+.s-hoyre { display: flex; flex-direction: column; gap: 24px; min-height: 0; }
+
+/* Kalender */
+.s-kal-liste { display: flex; flex-direction: column; gap: 18px; overflow: hidden; }
+.s-kal-dagnavn { font-size: 26px; font-weight: 700; color: #6A716B; margin-bottom: 6px; }
+.s-kal-dagnavn span { font-weight: 500; }
+.s-kal-dagnavn.s-idag { color: #C8613F; }
+.s-hendelse { display: flex; align-items: center; gap: 18px; padding: 10px 0; border-top: 2px solid #E7DFD2; font-size: 28px; }
+.s-hendelse-tid { width: 140px; flex-shrink: 0; font-weight: 700; font-variant-numeric: tabular-nums; font-size: 26px; }
+.s-hendelse-tekst { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.s-sted { color: #6A716B; font-weight: 500; }
+.s-personer { display: flex; }
+.s-person { width: 40px; height: 40px; border-radius: 50%; color: #fff; font-size: 20px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; box-shadow: 0 0 0 3px #F6F1E9; }
+.s-person + .s-person { margin-left: -10px; }
+
+/* Middager */
+.s-middagsliste { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; flex: 1; justify-content: space-between; }
+.s-middagsliste li { display: flex; align-items: center; gap: 18px; padding: 12px 14px; border-radius: 16px; font-size: 30px; }
+.s-middag-dag { width: 72px; flex-shrink: 0; font-weight: 700; color: #6A716B; text-transform: capitalize; font-size: 26px; }
+.s-middag-navn { flex: 1; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.s-idag-rad { background: #F3C969; }
+.s-idag-rad .s-middag-dag { color: #1F2A24; }
+.s-forbi { opacity: .45; }
+
+/* Buss */
+.s-buss { flex: 0 0 auto; }
+.s-retning + .s-retning { margin-top: 10px; padding-top: 10px; border-top: 2px solid #E7DFD2; }
+.s-retning-mot { font-size: 20px; font-weight: 700; color: #6A716B; text-transform: uppercase; letter-spacing: .05em; margin-bottom: 4px; }
+.s-avgang { display: flex; align-items: center; gap: 16px; padding: 4px 0; font-size: 27px; }
+.s-linje { min-width: 70px; text-align: center; background: #C8613F; color: #fff; font-weight: 800; border-radius: 12px; padding: 4px 10px; font-size: 26px; }
+.s-til { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.s-tid { font-weight: 800; font-variant-numeric: tabular-nums; font-size: 32px; }
+.s-sanntid::before { content: ''; display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: #3BA55C; margin-right: 10px; vertical-align: middle; animation: s-puls 2s ease-in-out infinite; }
+@keyframes s-puls { 50% { opacity: .35; } }
+
+/* Vær */
+.s-vaer { flex: 1; padding: 14px 22px; justify-content: center; }
+.s-timer { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; text-align: center; }
+.s-time { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.s-time-kl { font-size: 19px; color: #6A716B; font-weight: 600; }
+.s-time-ikon { font-size: 38px; line-height: 1.05; }
+.s-time-temp { font-size: 26px; font-weight: 700; line-height: 1.1; }
+.s-time-nedbor { font-size: 15px; color: #3D6FB6; min-height: 18px; }
+.s-dager { display: flex; gap: 10px; }
+.s-dag { display: flex; flex-direction: column; align-items: center; gap: 2px; background: rgba(246, 241, 233, .08); border-radius: 20px; padding: 10px 18px; min-width: 104px; }
+.s-dag-navn { font-size: 22px; font-weight: 700; text-transform: capitalize; color: #DCE7E1; }
+.s-dag-ikon { font-size: 40px; line-height: 1.1; }
+.s-dag-temp { font-size: 22px; color: #DCE7E1; }
+.s-dag-temp b { color: #F6F1E9; font-size: 26px; }
+.s-kilde { margin-top: auto; font-size: 15px; color: #8A8F88; text-align: right; }
+
+/* Nyheter */
+.s-nyheter { height: 146px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
+.s-nyhet { display: flex; gap: 18px; align-items: center; background: rgba(246, 241, 233, .08); border-radius: 24px; padding: 14px; overflow: hidden; animation: s-inn .6s ease-out; }
+.s-nyhet img { width: 170px; height: 118px; object-fit: cover; border-radius: 16px; flex-shrink: 0; }
+.s-nyhet h3 { margin: 4px 0 0; font-size: 26px; line-height: 1.22; font-weight: 700; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.s-nyhet-kilde { font-size: 18px; font-weight: 700; color: #F3C969; text-transform: uppercase; letter-spacing: .06em; }
+.s-nyheter .s-tom { color: #B9C6BF; }
+@keyframes s-inn { from { opacity: 0; transform: translateY(8px); } }

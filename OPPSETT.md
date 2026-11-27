@@ -221,3 +221,15 @@ Kjør `supabase/strekkoder.sql` i **SQL Editor → New query → Run**, og oppda
 Strekkode-knappen øverst i handlelisten åpner kameraet (samme skanner som i Alvøen-appen). Varen slås opp i Kassalapp (norske varenavn), ellers i Open Food Facts. Du kan endre navnet før den legges på listen, og appen husker navnet til neste gang samme strekkode skannes. Skannede varer får pris for akkurat den varen i hver kjede. Etter hver vare er skanneren klar for neste; trykk «Ferdig» når du er ferdig.
 
 På iPhone må BraRyd få tilgang til kameraet første gang (spørsmål fra Safari/appen).
+
+---
+
+## Skjermvisning (TV eller nettbrett)
+
+Oppdater funksjonen (**Edge Functions → braryd → Code**, lim inn `supabase/functions/braryd/index.ts`, **Deploy**). Ingen SQL og ingen nye nøkler.
+
+Åpne **https://jurgmaister.github.io/braryd-family/#/skjerm** på TV-en eller nettbrettet og logg inn. Siden er laget for 1920×1080 og skalerer seg til skjermen. Den viser klokke og dato, været nå og de neste dagene, kalenderen for i dag og de kommende dagene, ukens middager, neste bussavganger fra Myren i hver retning (sanntid fra Entur/Skyss) og nyheter fra NRK og NRK Vestland som bytter hvert 12. sekund.
+
+- Bussen oppdateres hvert 30. sekund, været hvert 15. minutt og nyhetene hvert 10. minutt.
+- Annen holdeplass eller sted for været: legg til i adressen, f.eks. `#/skjerm?stopp=NSR:StopPlace:32076` (Skansen) eller `&lat=60.34&lon=5.19`. Myren er `NSR:StopPlace:32071`.
+- Tips: lag en egen innlogging for skjermen med kun innsyn under Admin.

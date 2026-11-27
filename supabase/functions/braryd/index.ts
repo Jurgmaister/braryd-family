@@ -9,6 +9,7 @@
 //                    POST {"action":"priser","navn":["Melk","Kjøttdeig"],"force":false}. Kun familiemedlemmer.
 //   sok            – søk etter en vare på tvers av kjedene (fra Kassalapp). Kun familiemedlemmer.
 //   ean-oppslag    – slår opp en skannet strekkode {ean} i Kassalapp: navn, bilde og pris i hver kjede.
+//   skjerm         – data til skjermvisningen: bussavganger (Entur), værmelding (MET/yr) og nyheter (NRK). {stopp, lat, lon}
 //   butikker-naer  – hvilke kjeder har butikk innenfor {lat, lng, km} (fra Kassalapp). Lagres i innstillinger.
 //   push-abonner   – lagrer push-abonnementet for denne telefonen (familiemedlem).
 //   push-avslutt   – fjerner et push-abonnement.
@@ -488,6 +489,120 @@ async function butikkerNaer(lat: number, lng: number, km: number) {
   return resultat;
 }
 
+// ---------- Skjermvisning: buss, vær og nyheter ----------
+// Mellomlager i funksjonen, så skjermen kan spørre ofte uten å belaste kildene.
+const skjermCache = new Map<string, { tid: number; data: any }>();
+async function medCache<T>(nokkel: string, sekunder: number, hent: () => Promise<T>): Promise<T> {
+  const c = skjermCache.get(nokkel);
+  if (c && Date.now() - c.tid < sekunder * 1000) return c.data;
+  try {
+    const data = await hent();
+    skjermCache.set(nokkel, { tid: Date.now(), data });
+    return data;
+  } catch (e) {
+    if (c) return c.data; // vis forrige svar hvis kilden ikke svarer
+    throw e;
+  }
+}
+
+// Entur (Skyss sanntid). Krever at appen identifiserer seg.
+async function bussavganger(stopp: string) {
+  const query = `query($id: String!) { stopPlace(id: $id) { name
+    estimatedCalls(numberOfDepartures: 30, timeRange: 14400, arrivalDeparture: departures) {
+      expectedDepartureTime aimedDepartureTime realtime cancellation
+      quay { id publicCode name description }
+      destinationDisplay { frontText }
+      serviceJourney { line { publicCode transportMode } } } } }`;
+  const res = await fetch("https://api.entur.io/journey-planner/v3/graphql", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "ET-Client-Name": "jurgmaister-braryd" },
+    body: JSON.stringify({ query, variables: { id: stopp } }),
+  });
+  if (!res.ok) throw new Error(`Entur svarte ${res.status}`);
+  const sp = (await res.json())?.data?.stopPlace;
+  if (!sp) return { navn: "", retninger: [] };
+  // Én retning per plattform (quay): hver side av veien
+  const perQuay = new Map<string, any>();
+  for (const c of sp.estimatedCalls || []) {
+    if (c.cancellation) continue;
+    const q = c.quay?.id || "?";
+    if (!perQuay.has(q)) perQuay.set(q, { quay: q, plattform: c.quay?.publicCode || "", avganger: [] });
+    perQuay.get(q).avganger.push({
+      linje: c.serviceJourney?.line?.publicCode || "",
+      til: c.destinationDisplay?.frontText || "",
+      tid: c.expectedDepartureTime,
+      planlagt: c.aimedDepartureTime,
+      sanntid: Boolean(c.realtime),
+    });
+  }
+  const retninger = [...perQuay.values()].map((r) => {
+    // Retningen navngis etter det vanligste reisemålet fra plattformen
+    const telling = new Map<string, number>();
+    for (const a of r.avganger) telling.set(a.til, (telling.get(a.til) || 0) + 1);
+    const mot = [...telling.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || "";
+    return { ...r, mot, avganger: r.avganger.slice(0, 6) };
+  }).sort((a, b) => a.plattform.localeCompare(b.plattform));
+  return { navn: sp.name, retninger };
+}
+
+// Meteorologisk institutt (samme data som yr.no). Krever User-Agent med kontaktinfo.
+async function vaermelding(lat: number, lon: number) {
+  const res = await fetch(`https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}`, {
+    headers: { "User-Agent": "BraRyd-familieplanlegger/1.0 github.com/Jurgmaister/braryd-family" },
+  });
+  if (!res.ok) throw new Error(`MET svarte ${res.status}`);
+  const ts = (await res.json())?.properties?.timeseries || [];
+  const punkt = (t: any) => ({
+    tid: t.time,
+    temp: t.data?.instant?.details?.air_temperature ?? null,
+    vind: t.data?.instant?.details?.wind_speed ?? null,
+    symbol: t.data?.next_1_hours?.summary?.symbol_code || t.data?.next_6_hours?.summary?.symbol_code || "",
+    nedbor: t.data?.next_1_hours?.details?.precipitation_amount ?? null,
+  });
+  const naa = Date.now();
+  const kommende = ts.filter((t: any) => Date.parse(t.time) > naa - 3600_000);
+  const timer = kommende.slice(0, 13).map(punkt);
+  // Dager: min/maks og symbol rundt midt på dagen (norsk tid)
+  const dager = new Map<string, any>();
+  for (const t of kommende) {
+    const o = osloDeler(Date.parse(t.time));
+    const d = dager.get(o.dato) || { dato: o.dato, min: Infinity, maks: -Infinity, symbol: "", nedbor: 0 };
+    const temp = t.data?.instant?.details?.air_temperature;
+    if (temp != null) { d.min = Math.min(d.min, temp); d.maks = Math.max(d.maks, temp); }
+    if (o.time >= 11 && o.time <= 14 && !d.symbol) d.symbol = t.data?.next_6_hours?.summary?.symbol_code || t.data?.next_1_hours?.summary?.symbol_code || "";
+    d.nedbor += t.data?.next_1_hours?.details?.precipitation_amount ?? 0;
+    dager.set(o.dato, d);
+  }
+  const dagliste = [...dager.values()].slice(0, 5).map((d) => ({ ...d, symbol: d.symbol || "cloudy", nedbor: Math.round(d.nedbor * 10) / 10 }));
+  return { naa: timer[0] || null, timer, dager: dagliste };
+}
+
+// NRK: toppsaker nasjonalt og for Vestland (RSS)
+const RSS = [
+  { kilde: "NRK", url: "https://www.nrk.no/toppsaker.rss" },
+  { kilde: "NRK Vestland", url: "https://www.nrk.no/vestland/toppsaker.rss" },
+];
+const rensTekst = (s: string) => s.replace(/<!\[CDATA\[|\]\]>/g, "").replace(/<[^>]+>/g, "")
+  .replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").trim();
+async function nyheter() {
+  const alle: any[] = [];
+  await Promise.all(RSS.map(async ({ kilde, url }) => {
+    try {
+      const xml = await (await fetch(url, { headers: { "User-Agent": "BraRyd-familieplanlegger/1.0" } })).text();
+      for (const m of xml.matchAll(/<item\b[\s\S]*?<\/item>/g)) {
+        const it = m[0];
+        const felt = (navn: string) => rensTekst(it.match(new RegExp(`<${navn}[^>]*>([\\s\\S]*?)</${navn}>`))?.[1] || "");
+        const bilde = it.match(/<media:content[^>]*url="([^"]+)"/)?.[1] || it.match(/<enclosure[^>]*url="([^"]+)"/)?.[1] || "";
+        const tittel = felt("title");
+        if (tittel) alle.push({ kilde, tittel, ingress: felt("description").slice(0, 220), lenke: felt("link"), tid: felt("pubDate"), bilde });
+      }
+    } catch { /* én kilde som feiler stopper ikke resten */ }
+  }));
+  const sett = new Set<string>();
+  return alle.filter((n) => !sett.has(n.tittel) && sett.add(n.tittel))
+    .sort((a, b) => (Date.parse(b.tid) || 0) - (Date.parse(a.tid) || 0)).slice(0, 16);
+}
+
 async function sok(q: string) {
   const s = normaliser(q || "");
   if (s.length < 3) return json({ error: "Skriv minst tre bokstaver" }, 400);
@@ -544,7 +659,8 @@ async function getVapid(): Promise<Vapid> {
   if (vapidCache) return vapidCache;
   const publicKey = secret("VAPID_PUBLIC_KEY");
   const privateKey = secret("VAPID_PRIVATE_KEY");
-  let subject = secret("VAPID_SUBJECT") || "mailto:jorgen.rydheim@gmail.com";
+  // Kontakt for push-tjenestene (Apple/Google). Prosjektlenke i stedet for personlig e-post; kan overstyres med VAPID_SUBJECT.
+  let subject = secret("VAPID_SUBJECT") || "https://github.com/Jurgmaister/braryd-family";
   if (!publicKey || !privateKey) {
     throw new Error("Push-nøklene mangler. Legg inn VAPID_PUBLIC_KEY og VAPID_PRIVATE_KEY under Edge Functions → Secrets.");
   }
@@ -833,6 +949,16 @@ Deno.serve(async (req) => {
         if (e instanceof ForMangeKall) return json({ error: "Mange oppslag akkurat nå – prøv igjen om litt" }, 429);
         throw e;
       }
+    }
+    if (action === "skjerm") {
+      const stopp = String(p("stopp") || "NSR:StopPlace:32071");
+      const lat = Number(p("lat")) || 60.3442, lon = Number(p("lon")) || 5.186;
+      const [buss, vaer, nytt] = await Promise.all([
+        medCache(`buss:${stopp}`, 25, () => bussavganger(stopp)).catch((e) => ({ feil: String(e.message || e) })),
+        medCache(`vaer:${lat.toFixed(3)},${lon.toFixed(3)}`, 900, () => vaermelding(lat, lon)).catch((e) => ({ feil: String(e.message || e) })),
+        medCache("nyheter", 600, () => nyheter()).catch(() => []),
+      ]);
+      return json({ buss, vaer, nyheter: nytt, hentet: new Date().toISOString() });
     }
     if (action === "butikker-naer") {
       const lat = Number(body.lat), lng = Number(body.lng), km = Math.min(50, Math.max(0, Number(body.km) || 0));

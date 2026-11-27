@@ -13,6 +13,7 @@ import Innstillinger from './pages/Innstillinger.jsx';
 import Oppgaver from './pages/Oppgaver.jsx';
 import Kalender from './pages/Kalender.jsx';
 import Admin from './pages/Admin.jsx';
+import Skjerm from './pages/Skjerm.jsx';
 import TabBar from './components/TabBar.jsx';
 import Toast from './components/Toast.jsx';
 
@@ -76,6 +77,9 @@ function Skall({ route, email }) {
     && (!tildelteFor(o).length || tildelteFor(o).includes(meg))).length;
 
   useEffect(() => { fornyAbonnement(); }, []);
+
+  // Skjermvisning for TV/nettbrett: hele skjermen, uten fanemeny
+  if (seksjon === 'skjerm') return <Skjerm />;
 
   let side;
   let aktiv = seksjon || 'kalender';

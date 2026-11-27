@@ -23,7 +23,7 @@ const VARSEL_HELDAG = [['-480', 'Samme dag kl. 08'], ['-720', 'Samme dag kl. 12'
 const ikonFor = (type) => TYPER.find((t) => t.id === type)?.ikon || '📅';
 
 // Hendelser for et datointervall, utvidet med gjentakelser og flerdagers hendelser
-function utvid(hendelser, fra, til) {
+export function utvid(hendelser, fra, til) {
   const ut = [];
   for (const h of hendelser) {
     for (const dato of forekomster(h, fra, til)) {
