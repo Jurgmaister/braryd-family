@@ -316,13 +316,16 @@ export default function Skjerm() {
           ))}
           {!synligeNyheter.length && (
             <div className="s-tom">
-              {!ekstern ? 'Henter nyheter …' : `Fikk ikke hentet nyheter${ekstern.nyhetsfeil?.length ? ` (${ekstern.nyhetsfeil.join(', ')})` : ''} – prøver igjen snart`}
+              {!ekstern ? 'Henter nyheter …'
+                : (ekstern.nyhetsfeil || []).some((f) => / 429/.test(f))
+                  ? 'NRK har bedt oss vente litt med å hente nyheter (for mange forespørsler). Prøver igjen om ca. 20 minutter.'
+                  : `Fikk ikke hentet nyheter${ekstern.nyhetsfeil?.length ? ` (${ekstern.nyhetsfeil.join(', ')})` : ''} – prøver igjen snart`}
             </div>
           )}
         </footer>
         )}
 
-        {popup?.type === 'vaer' && <VaerPopup vaer={vaer} onClose={() => setPopup(null)} />}
+        {popup?.type === 'vaer' && <VaerPopup vaer={vaer} lat={params.lat} lon={params.lon} onClose={() => setPopup(null)} />}
         {popup?.type === 'nyhet' && <NyhetPopup nyheter={nyheter} valgt={popup.tittel} onVelg={(tittel) => setPopup({ type: 'nyhet', tittel })} onClose={() => setPopup(null)} />}
       </div>
     </div>
@@ -350,51 +353,105 @@ function Popup({ tittel, under, onClose, children }) {
 const KOMPASS = ['nord', 'nordøst', 'øst', 'sørøst', 'sør', 'sørvest', 'vest', 'nordvest'];
 const vindFra = (g) => (g == null ? '' : KOMPASS[Math.round(g / 45) % 8]);
 const timeKl = (iso) => new Date(iso).toLocaleTimeString('nb-NO', { hour: '2-digit', timeZone: 'Europe/Oslo' });
+const osloDato = (iso) => new Date(iso).toLocaleDateString('sv-SE', { timeZone: 'Europe/Oslo' }); // ÅÅÅÅ-MM-DD
+const klokkeslett = (d) => d.toLocaleTimeString('nb-NO', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Oslo' });
+const storForbokstav = (t) => t.replace(/^./, (c) => c.toUpperCase());
+const MANEDER = ['januar', 'februar', 'mars', 'april', 'mai', 'juni', 'juli', 'august', 'september', 'oktober', 'november', 'desember'];
+const datoTekst = (d) => { const x = fraIso(d); return `${x.getDate()}. ${MANEDER[x.getMonth()]}`; };
 
-function VaerPopup({ vaer, onClose }) {
+// Vindstyrke etter Beaufort-skalaen, slik yr.no beskriver den
+const BEAUFORT = [[0.3, 'Stille'], [1.6, 'Flau vind'], [3.4, 'Svak vind'], [5.5, 'Lett bris'], [8, 'Laber bris'], [10.8, 'Frisk bris'],
+  [13.9, 'Liten kuling'], [17.2, 'Stiv kuling'], [20.8, 'Sterk kuling'], [24.5, 'Liten storm'], [28.5, 'Full storm'], [32.7, 'Sterk storm'], [Infinity, 'Orkan']];
+function vindbeskrivelse(t) {
+  if (t.vind == null) return '';
+  const navn = BEAUFORT.find(([grense]) => t.vind < grense)[1];
+  if (navn === 'Stille') return 'Stille';
+  return `${navn}${t.vindretning != null ? ` fra ${vindFra(t.vindretning)}` : ''}${t.kast != null ? ` med vindkast på ${Math.round(t.kast)} m/s` : ''}`;
+}
+// Pil som peker dit vinden blåser (som på yr.no)
+const Vindpil = ({ fra }) => (fra == null ? null : (
+  <svg className="s-pil" viewBox="0 0 24 24" style={{ transform: `rotate(${fra + 180}deg)` }} aria-hidden="true">
+    <path d="M12 3v18M12 3l-5 6M12 3l5 6" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+));
+
+// Soloppgang og solnedgang (soloppgangslikningen, nøyaktig til et par minutter)
+function solTider(dato, lat, lon) {
+  const rad = Math.PI / 180;
+  const jd = Date.parse(`${dato}T12:00:00Z`) / 86400000 + 2440587.5;
+  const n = Math.ceil(jd - 2451545 + 0.0008);
+  const jStjerne = n - lon / 360;
+  const M = (357.5291 + 0.98560028 * jStjerne) % 360;
+  const C = 1.9148 * Math.sin(M * rad) + 0.02 * Math.sin(2 * M * rad) + 0.0003 * Math.sin(3 * M * rad);
+  const lambda = (M + C + 180 + 102.9372) % 360;
+  const jTransitt = 2451545 + jStjerne + 0.0053 * Math.sin(M * rad) - 0.0069 * Math.sin(2 * lambda * rad);
+  const sinD = Math.sin(lambda * rad) * Math.sin(23.4397 * rad);
+  const cosD = Math.cos(Math.asin(sinD));
+  const cosW = (Math.sin(-0.833 * rad) - Math.sin(lat * rad) * sinD) / (Math.cos(lat * rad) * cosD);
+  if (cosW > 1 || cosW < -1) return null; // mørketid eller midnattssol
+  const w = Math.acos(cosW) / rad;
+  const tilDato = (j) => new Date((j - 2440587.5) * 86400000);
+  return { opp: tilDato(jTransitt - w / 360), ned: tilDato(jTransitt + w / 360) };
+}
+
+function VaerPopup({ vaer, lat, lon, onClose }) {
   if (!vaer || vaer.feil) {
     return <Popup tittel="Været" onClose={onClose}><p className="s-tom">{vaer?.feil ? 'Fikk ikke hentet værmeldingen' : 'Henter værmelding …'}</p></Popup>;
   }
   const naa = vaer.naa;
   const timer = (vaer.timer || []).slice(0, 24);
   const dager = vaer.dager || [];
+  const idag = osloDato(new Date().toISOString());
+  const sol = solTider(idag, lat, lon);
+  const under = [
+    naa && `Nå ${grader(naa.temp)} ${vaerTekst(naa.symbol).toLowerCase()}`,
+    sol && `Sol opp ${klokkeslett(sol.opp)} · ned ${klokkeslett(sol.ned)}`,
+    'MET Norge / yr',
+  ].filter(Boolean).join('  ·  ');
+  let forrige = idag;
   return (
-    <Popup tittel="Været" under="Vatnaneset · MET Norge / yr" onClose={onClose}>
+    <Popup tittel={`I dag ${datoTekst(idag)}`} under={under} onClose={onClose}>
       <div className="s-pv">
-        <div className="s-pv-venstre">
-          {naa && (
-            <div className="s-pv-naa">
-              <span className="s-pv-ikon">{vaerIkon(naa.symbol)}</span>
-              <span className="s-pv-temp">{grader(naa.temp)}</span>
-              <div className="s-pv-naa-tekst">
-                <b>{vaerTekst(naa.symbol)}</b>
-                <span>Vind {naa.vind != null ? `${Math.round(naa.vind)} m/s` : '–'}{naa.vindretning != null ? ` fra ${vindFra(naa.vindretning)}` : ''}</span>
-                <span>Nedbør neste time: {naa.nedbor ? `${naa.nedbor} mm` : 'opphold'}</span>
-              </div>
-            </div>
-          )}
-          <h3 className="s-pv-h3">Neste 24 timer</h3>
-          <div className="s-pv-timer">
-            {timer.map((t) => (
-              <div key={t.tid} className="s-pv-time">
-                <span className="s-pv-kl">{timeKl(t.tid)}</span>
-                <span className="s-pv-tikon">{vaerIkon(t.symbol)}</span>
-                <span className="s-pv-ttemp">{grader(t.temp)}</span>
-                <span className="s-pv-tned">{t.nedbor ? `${t.nedbor} mm` : ''}</span>
-                <span className="s-pv-tvind">{t.vind != null ? `${Math.round(t.vind)} m/s` : ''}</span>
-              </div>
-            ))}
-          </div>
+        <div className="s-pv-tabell">
+          <table>
+            <thead>
+              <tr><th>Tid</th><th>Vær</th><th className="h">Temp.</th><th className="h">Nedbør mm</th><th className="h">Vind (kast) m/s</th><th>Vindbeskrivelse</th></tr>
+            </thead>
+            <tbody>
+              {timer.map((t) => {
+                const d = osloDato(t.tid);
+                const nyDag = d !== forrige;
+                forrige = d;
+                return [
+                  nyDag && (
+                    <tr key={`dag${d}`} className="s-pv-dagrad">
+                      <td colSpan={6}>{storForbokstav(UKEDAGER[fraIso(d).getDay()])} {datoTekst(d)}</td>
+                    </tr>
+                  ),
+                  <tr key={t.tid}>
+                    <td className="s-pv-kl">{timeKl(t.tid)}</td>
+                    <td className="s-pv-ikon">{vaerIkon(t.symbol)}</td>
+                    <td className={`h s-pv-temp ${t.temp != null && t.temp <= 0 ? 'kald' : 'varm'}`}>{grader(t.temp)}</td>
+                    <td className="h s-pv-ned">{t.nedbor ? String(t.nedbor).replace('.', ',') : ''}</td>
+                    <td className="h s-pv-vind">
+                      {t.vind != null && <>{Math.round(t.vind)}{t.kast != null && <span className="s-pv-kast"> ({Math.round(t.kast)})</span>} <Vindpil fra={t.vindretning} /></>}
+                    </td>
+                    <td className="s-pv-beskr">{vindbeskrivelse(t)}</td>
+                  </tr>,
+                ];
+              })}
+            </tbody>
+          </table>
         </div>
         <div className="s-pv-hoyre">
           <h3 className="s-pv-h3">Neste dager</h3>
           <ul className="s-pv-dager">
             {dager.map((d, i) => (
               <li key={d.dato}>
-                <span className="s-pv-dag">{i === 0 ? 'I dag' : UKEDAGER[fraIso(d.dato).getDay()].replace(/^./, (c) => c.toUpperCase())}</span>
+                <span className="s-pv-dag">{i === 0 ? 'I dag' : storForbokstav(UKEDAGER[fraIso(d.dato).getDay()])}</span>
                 <span className="s-pv-dikon">{vaerIkon(d.symbol)}</span>
                 <span className="s-pv-dtemp"><b>{grader(d.maks)}</b> / {grader(d.min)}</span>
-                <span className="s-pv-dned">{d.nedbor ? `${d.nedbor} mm` : ''}</span>
+                <span className="s-pv-dned">{d.nedbor ? `${String(d.nedbor).replace('.', ',')} mm` : ''}</span>
               </li>
             ))}
           </ul>

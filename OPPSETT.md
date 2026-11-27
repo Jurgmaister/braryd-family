@@ -232,7 +232,7 @@ Oppdater funksjonen (**Edge Functions → braryd → Code**, lim inn `supabase/f
 
 - Bussen oppdateres hvert 30. sekund, været hvert 15. minutt og nyhetene hvert 10. minutt.
 - **Velg hva som vises:** Innstillinger → **Infoskjerm**. Skru av og på vær, kalender, middager, buss, vær time for time og nyheter, velg holdeplass, antall avganger, hvor mange dager kalenderen viser og nyhetskilder. Endringene vises på skjermen med en gang, og siden har en levende forhåndsvisning. Krever at **skjerm.sql** er kjørt (SQL Editor → New query → lim inn → Run).
-- **Trykk på været eller en nyhet** for detaljer: time for time neste døgn og ni dager frem, eller alle nyhetene med ingress. Lukkes med ✕, trykk utenfor eller av seg selv etter 90 sekunder.
-- Hvis nyhetene ikke kommer, står årsaken nederst på skjermen (f.eks. «NRK svarte 403»).
+- **Trykk på været eller en nyhet** for detaljer: været time for time neste døgn som på yr (temperatur, nedbør, vind med kast og retning, sol opp og ned) og ni dager frem, eller alle nyhetene med ingress. Lukkes med ✕, trykk utenfor eller av seg selv etter 90 sekunder.
+- Hvis nyhetene ikke kommer, står årsaken nederst på skjermen. Nyhetene lagres i databasen og hentes fra NRK høyst hvert 15. minutt; ber NRK oss vente (429), venter appen 20 minutter og viser de forrige nyhetene så lenge.
 - Adressen kan fortsatt overstyre holdeplass og sted for været, f.eks. `#/skjerm?stopp=NSR:StopPlace:32076` eller `&lat=60.34&lon=5.19`.
 - Tips: lag en egen innlogging for skjermen med kun innsyn under Admin.

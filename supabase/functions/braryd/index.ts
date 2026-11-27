@@ -565,9 +565,9 @@ async function bussavganger(stopp: string) {
   return { navn: sp.name, retninger };
 }
 
-// Meteorologisk institutt (samme data som yr.no). Krever User-Agent med kontaktinfo.
+// Meteorologisk institutt (samme data som yr.no). Krever User-Agent med kontaktinfo. «complete» har også vindkast.
 async function vaermelding(lat: number, lon: number) {
-  const res = await fetch(`https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}`, {
+  const res = await fetch(`https://api.met.no/weatherapi/locationforecast/2.0/complete?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}`, {
     headers: { "User-Agent": "BraRyd-familieplanlegger/1.0 github.com/Jurgmaister/braryd-family" },
   });
   if (!res.ok) throw new Error(`MET svarte ${res.status}`);
@@ -577,6 +577,7 @@ async function vaermelding(lat: number, lon: number) {
     temp: t.data?.instant?.details?.air_temperature ?? null,
     vind: t.data?.instant?.details?.wind_speed ?? null,
     vindretning: t.data?.instant?.details?.wind_from_direction ?? null,
+    kast: t.data?.instant?.details?.wind_speed_of_gust ?? null,
     symbol: t.data?.next_1_hours?.summary?.symbol_code || t.data?.next_6_hours?.summary?.symbol_code || "",
     nedbor: t.data?.next_1_hours?.details?.precipitation_amount ?? null,
   });
@@ -613,7 +614,12 @@ async function hentRss(id: string) {
   const res = await fetch(url, {
     headers: { "User-Agent": "BraRyd-familieplanlegger/1.0 github.com/Jurgmaister/braryd-family", "Accept": "application/rss+xml, application/xml;q=0.9, */*;q=0.5" },
   });
-  if (!res.ok) throw new Error(`${kilde} svarte ${res.status}`);
+  if (!res.ok) {
+    const feil: any = new Error(`${kilde} svarte ${res.status}`);
+    feil.status = res.status;
+    feil.ventSek = Number(res.headers?.get?.("retry-after")) || 0;
+    throw feil;
+  }
   const xml = await res.text();
   const ut: any[] = [];
   for (const m of xml.matchAll(/<item\b[\s\S]*?<\/item>/g)) {
@@ -626,11 +632,45 @@ async function hentRss(id: string) {
   if (!ut.length) throw new Error(`${kilde}: fant ingen saker i feeden`);
   return ut;
 }
+// Nyhetene lagres i databasen (pris_cache, nøkkel «skjerm:rss:…») så alle skjermer og alle oppstarter av
+// funksjonen deler dem. NRK spørres høyst hvert 15. minutt per kilde, og etter «for mange forespørsler» (429)
+// venter vi minst 20 minutter. Så lenge vi har noe fra før, vises det i mellomtiden.
+const RSS_FRISK = 15 * 60_000;
+async function rssLagret(id: string) {
+  const nokkel = `skjerm:rss:${id}`;
+  const minne = skjermCache.get(nokkel);
+  if (minne && Date.now() - minne.tid < 60_000) return minne.data;
+  const { data: rad } = await admin.from("pris_cache").select("data, hentet").eq("sok", nokkel).maybeSingle();
+  const lagret = rad?.data || {};
+  const gamle: any[] = lagret.saker || [];
+  const alder = rad ? Date.now() - Date.parse(rad.hentet) : Infinity;
+  const svar = (saker: any[]) => { skjermCache.set(nokkel, { tid: Date.now(), data: saker }); return saker; };
+  if (gamle.length && alder < RSS_FRISK) return svar(gamle);
+  if (lagret.ventTil && Date.now() < lagret.ventTil) {
+    if (gamle.length) return svar(gamle);
+    throw new Error(lagret.feil || "venter");
+  }
+  try {
+    const saker = await hentRss(id);
+    await admin.from("pris_cache").upsert({ sok: nokkel, data: { saker }, hentet: new Date().toISOString() });
+    return svar(saker);
+  } catch (e: any) {
+    const ventMs = e?.status === 429 ? Math.max(20 * 60_000, (e.ventSek || 0) * 1000) : 5 * 60_000;
+    await admin.from("pris_cache").upsert({
+      sok: nokkel, data: { saker: gamle, feil: String(e?.message || e), ventTil: Date.now() + ventMs },
+      hentet: rad?.hentet || new Date(0).toISOString(),
+    });
+    if (gamle.length) return svar(gamle);
+    throw e;
+  }
+}
 async function nyheter(kilder: string[]) {
   const ider = kilder.filter((k) => RSS[k]);
   const feil: string[] = [];
-  const lister = await Promise.all((ider.length ? ider : ["nrk", "vestland"]).map((id) =>
-    medCache(`rss:${id}`, 600, () => hentRss(id)).catch((e) => { feil.push(String(e?.message || e)); return []; })));  // én kilde som feiler stopper ikke resten
+  const lister: any[][] = [];
+  for (const id of (ider.length ? ider : ["nrk", "vestland"])) { // én og én, ikke alle på en gang
+    lister.push(await rssLagret(id).catch((e) => { feil.push(String(e?.message || e)); return []; })); // én kilde som feiler stopper ikke resten
+  }
   const sett = new Set<string>();
   const saker = lister.flat().filter((n) => !sett.has(n.tittel) && sett.add(n.tittel))
     .sort((a, b) => (Date.parse(b.tid) || 0) - (Date.parse(a.tid) || 0)).slice(0, 18);
