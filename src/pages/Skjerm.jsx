@@ -82,15 +82,27 @@ export default function Skjerm() {
   const [plan, setPlan] = useState({});
   const [ekstern, setEkstern] = useState(null);
   const [nyhetNr, setNyhetNr] = useState(0);
+  const [popup, setPopup] = useState(null); // { type: 'vaer' } eller { type: 'nyhet', tittel }
 
   // Skjul musepeker og hold skjermen våken der nettleseren tillater det
   useEffect(() => {
     document.body.classList.add('skjerm-modus');
+    // Musepekeren vises når den beveges, og skjules igjen etter noen sekunder
+    let tPeker = null;
+    const visPeker = () => {
+      document.body.classList.add('vis-peker');
+      clearTimeout(tPeker);
+      tPeker = setTimeout(() => document.body.classList.remove('vis-peker'), 3000);
+    };
+    window.addEventListener('mousemove', visPeker);
     let laas = null;
     const vaak = () => navigator.wakeLock?.request('screen').then((l) => { laas = l; }).catch(() => {});
     vaak();
     document.addEventListener('visibilitychange', vaak);
-    return () => { document.body.classList.remove('skjerm-modus'); document.removeEventListener('visibilitychange', vaak); laas?.release?.().catch(() => {}); };
+    return () => {
+      document.body.classList.remove('skjerm-modus', 'vis-peker'); clearTimeout(tPeker); window.removeEventListener('mousemove', visPeker);
+      document.removeEventListener('visibilitychange', vaak); laas?.release?.().catch(() => {});
+    };
   }, []);
 
   // Buss hvert 30. sekund (vær og nyheter mellomlagres på serveren)
@@ -100,6 +112,16 @@ export default function Skjerm() {
     const t = setInterval(hent, 30000);
     return () => clearInterval(t);
   }, [params.stopp, params.lat, params.lon, params.buss, params.vaer, params.nyheter, params.kilder]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!popup) return undefined;
+    let t = setTimeout(() => setPopup(null), 90000);
+    const aktiv = () => { clearTimeout(t); t = setTimeout(() => setPopup(null), 90000); };
+    const tast = (e) => { if (e.key === 'Escape') setPopup(null); };
+    window.addEventListener('pointerdown', aktiv);
+    window.addEventListener('keydown', tast);
+    return () => { clearTimeout(t); window.removeEventListener('pointerdown', aktiv); window.removeEventListener('keydown', tast); };
+  }, [popup]);
 
   // Ukens middager (oppdateres hvert 5. minutt og ved ny dag)
   const idag = iDag();
@@ -152,7 +174,7 @@ export default function Skjerm() {
           </div>
           <div className="vokse" />
           {vis.vaer_topp && vaer?.dager?.length > 1 && (
-            <div className="s-dager">
+            <div className="s-dager s-klikk" role="button" onClick={() => setPopup({ type: 'vaer' })}>
               {vaer.dager.slice(1, 4).map((d) => (
                 <div key={d.dato} className="s-dag">
                   <span className="s-dag-navn">{UKEDAGER[fraIso(d.dato).getDay()].slice(0, 3)}</span>
@@ -163,7 +185,7 @@ export default function Skjerm() {
             </div>
           )}
           {vis.vaer_topp && vaer?.naa && (
-            <div className="s-vaer-naa">
+            <div className="s-vaer-naa s-klikk" role="button" onClick={() => setPopup({ type: 'vaer' })}>
               <span className="s-vaer-ikon">{vaerIkon(vaer.naa.symbol)}</span>
               <span className="s-vaer-temp">{grader(vaer.naa.temp)}</span>
               <span className="s-vaer-tekst">
@@ -259,7 +281,7 @@ export default function Skjerm() {
             )}
 
             {vis.vaer_timer && (
-            <section className={vis.buss && antallBusser >= 5 ? 's-kort s-vaer s-vaer-lav' : 's-kort s-vaer'}>
+            <section className={`${vis.buss && antallBusser >= 5 ? 's-kort s-vaer s-vaer-lav' : 's-kort s-vaer'} s-klikk`} role="button" onClick={() => setPopup({ type: 'vaer' })}>
               {!vaer && <div className="s-tom">Henter værmelding …</div>}
               {vaer?.timer?.length > 0 && (
                 <div className="s-timer">
@@ -284,7 +306,7 @@ export default function Skjerm() {
         {vis.nyheter && (
         <footer className={kolonner ? 's-nyheter' : 's-nyheter s-fyll'}>
           {synligeNyheter.map((n) => (
-            <article key={n.tittel} className="s-nyhet">
+            <article key={n.tittel} className="s-nyhet s-klikk" role="button" onClick={() => setPopup({ type: 'nyhet', tittel: n.tittel })}>
               {n.bilde && <img src={n.bilde} alt="" />}
               <div>
                 <span className="s-nyhet-kilde">{n.kilde}</span>
@@ -292,10 +314,128 @@ export default function Skjerm() {
               </div>
             </article>
           ))}
-          {!synligeNyheter.length && <div className="s-tom">Henter nyheter …</div>}
+          {!synligeNyheter.length && (
+            <div className="s-tom">
+              {!ekstern ? 'Henter nyheter …' : `Fikk ikke hentet nyheter${ekstern.nyhetsfeil?.length ? ` (${ekstern.nyhetsfeil.join(', ')})` : ''} – prøver igjen snart`}
+            </div>
+          )}
         </footer>
         )}
+
+        {popup?.type === 'vaer' && <VaerPopup vaer={vaer} onClose={() => setPopup(null)} />}
+        {popup?.type === 'nyhet' && <NyhetPopup nyheter={nyheter} valgt={popup.tittel} onVelg={(tittel) => setPopup({ type: 'nyhet', tittel })} onClose={() => setPopup(null)} />}
       </div>
     </div>
+  );
+}
+
+// ---------- Detaljvisninger (åpnes ved trykk, lukkes med ✕, trykk utenfor eller etter 90 s) ----------
+function Popup({ tittel, under, onClose, children }) {
+  return (
+    <div className="s-popup-bak" onClick={onClose}>
+      <div className="s-popup" role="dialog" aria-label={tittel} onClick={(e) => e.stopPropagation()}>
+        <header className="s-popup-topp">
+          <div>
+            <h2>{tittel}</h2>
+            {under && <p>{under}</p>}
+          </div>
+          <button type="button" className="s-lukk" aria-label="Lukk" onClick={onClose}>✕</button>
+        </header>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+const KOMPASS = ['nord', 'nordøst', 'øst', 'sørøst', 'sør', 'sørvest', 'vest', 'nordvest'];
+const vindFra = (g) => (g == null ? '' : KOMPASS[Math.round(g / 45) % 8]);
+const timeKl = (iso) => new Date(iso).toLocaleTimeString('nb-NO', { hour: '2-digit', timeZone: 'Europe/Oslo' });
+
+function VaerPopup({ vaer, onClose }) {
+  if (!vaer || vaer.feil) {
+    return <Popup tittel="Været" onClose={onClose}><p className="s-tom">{vaer?.feil ? 'Fikk ikke hentet værmeldingen' : 'Henter værmelding …'}</p></Popup>;
+  }
+  const naa = vaer.naa;
+  const timer = (vaer.timer || []).slice(0, 24);
+  const dager = vaer.dager || [];
+  return (
+    <Popup tittel="Været" under="Vatnaneset · MET Norge / yr" onClose={onClose}>
+      <div className="s-pv">
+        <div className="s-pv-venstre">
+          {naa && (
+            <div className="s-pv-naa">
+              <span className="s-pv-ikon">{vaerIkon(naa.symbol)}</span>
+              <span className="s-pv-temp">{grader(naa.temp)}</span>
+              <div className="s-pv-naa-tekst">
+                <b>{vaerTekst(naa.symbol)}</b>
+                <span>Vind {naa.vind != null ? `${Math.round(naa.vind)} m/s` : '–'}{naa.vindretning != null ? ` fra ${vindFra(naa.vindretning)}` : ''}</span>
+                <span>Nedbør neste time: {naa.nedbor ? `${naa.nedbor} mm` : 'opphold'}</span>
+              </div>
+            </div>
+          )}
+          <h3 className="s-pv-h3">Neste 24 timer</h3>
+          <div className="s-pv-timer">
+            {timer.map((t) => (
+              <div key={t.tid} className="s-pv-time">
+                <span className="s-pv-kl">{timeKl(t.tid)}</span>
+                <span className="s-pv-tikon">{vaerIkon(t.symbol)}</span>
+                <span className="s-pv-ttemp">{grader(t.temp)}</span>
+                <span className="s-pv-tned">{t.nedbor ? `${t.nedbor} mm` : ''}</span>
+                <span className="s-pv-tvind">{t.vind != null ? `${Math.round(t.vind)} m/s` : ''}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="s-pv-hoyre">
+          <h3 className="s-pv-h3">Neste dager</h3>
+          <ul className="s-pv-dager">
+            {dager.map((d, i) => (
+              <li key={d.dato}>
+                <span className="s-pv-dag">{i === 0 ? 'I dag' : UKEDAGER[fraIso(d.dato).getDay()].replace(/^./, (c) => c.toUpperCase())}</span>
+                <span className="s-pv-dikon">{vaerIkon(d.symbol)}</span>
+                <span className="s-pv-dtemp"><b>{grader(d.maks)}</b> / {grader(d.min)}</span>
+                <span className="s-pv-dned">{d.nedbor ? `${d.nedbor} mm` : ''}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+    </Popup>
+  );
+}
+
+function nyhetstid(tid) {
+  const ms = Date.parse(tid);
+  if (!ms) return '';
+  const min = Math.round((Date.now() - ms) / 60000);
+  if (min < 60) return `${Math.max(1, min)} min siden`;
+  if (min < 24 * 60) return `${Math.round(min / 60)} t siden`;
+  return new Date(ms).toLocaleDateString('nb-NO', { day: 'numeric', month: 'short' });
+}
+
+function NyhetPopup({ nyheter, valgt, onVelg, onClose }) {
+  const sak = nyheter.find((n) => n.tittel === valgt) || nyheter[0];
+  return (
+    <Popup tittel="Nyheter" under={[...new Set(nyheter.map((n) => n.kilde))].join(' · ')} onClose={onClose}>
+      <div className="s-pn">
+        <ul className="s-pn-liste">
+          {nyheter.map((n) => (
+            <li key={n.tittel} className={n === sak ? 's-pn-valgt' : ''} onClick={() => onVelg(n.tittel)}>
+              <span className="s-pn-meta">{n.kilde} · {nyhetstid(n.tid)}</span>
+              <span className="s-pn-tittel">{n.tittel}</span>
+            </li>
+          ))}
+        </ul>
+        {sak ? (
+          <article className="s-pn-sak">
+            {sak.bilde && <img src={sak.bilde} alt="" />}
+            <span className="s-pn-meta">{sak.kilde} · {nyhetstid(sak.tid)}</span>
+            <h3>{sak.tittel}</h3>
+            {sak.ingress && <p>{sak.ingress}</p>}
+            {sak.lenke && <a className="s-pn-lenke" href={sak.lenke} target="_blank" rel="noreferrer">Les hele saken på nrk.no ↗</a>}
+          </article>
+        ) : <p className="s-tom">Ingen nyheter å vise</p>}
+      </div>
+    </Popup>
   );
 }

@@ -492,14 +492,19 @@ async function butikkerNaer(lat: number, lng: number, km: number) {
 // ---------- Skjermvisning: buss, vær og nyheter ----------
 // Mellomlager i funksjonen, så skjermen kan spørre ofte uten å belaste kildene.
 const skjermCache = new Map<string, { tid: number; data: any }>();
+const skjermFeil = new Map<string, { tid: number; feil: unknown }>();
 async function medCache<T>(nokkel: string, sekunder: number, hent: () => Promise<T>): Promise<T> {
   const c = skjermCache.get(nokkel);
   if (c && Date.now() - c.tid < sekunder * 1000) return c.data;
+  const f = skjermFeil.get(nokkel);
+  if (f && Date.now() - f.tid < 120_000) { if (c) return c.data; throw f.feil; } // ikke spør en kilde som nettopp feilet på nytt hvert 30. sekund
   try {
     const data = await hent();
     skjermCache.set(nokkel, { tid: Date.now(), data });
+    skjermFeil.delete(nokkel);
     return data;
   } catch (e) {
+    skjermFeil.set(nokkel, { tid: Date.now(), feil: e });
     if (c) return c.data; // vis forrige svar hvis kilden ikke svarer
     throw e;
   }
@@ -512,7 +517,7 @@ async function bussavganger(stopp: string) {
       expectedDepartureTime aimedDepartureTime realtime cancellation
       quay { id publicCode name description }
       destinationDisplay { frontText }
-      serviceJourney { line { publicCode transportMode } } } } }`;
+      serviceJourney { id line { publicCode transportMode } } } } }`;
   const res = await fetch("https://api.entur.io/journey-planner/v3/graphql", {
     method: "POST",
     headers: { "Content-Type": "application/json", "ET-Client-Name": "jurgmaister-braryd" },
@@ -521,27 +526,42 @@ async function bussavganger(stopp: string) {
   if (!res.ok) throw new Error(`Entur svarte ${res.status}`);
   const sp = (await res.json())?.data?.stopPlace;
   if (!sp) return { navn: "", retninger: [] };
-  // Én retning per plattform (quay): hver side av veien
-  const perQuay = new Map<string, any>();
-  for (const c of sp.estimatedCalls || []) {
-    if (c.cancellation) continue;
-    const q = c.quay?.id || "?";
-    if (!perQuay.has(q)) perQuay.set(q, { quay: q, plattform: c.quay?.publicCode || "", avganger: [] });
-    perQuay.get(q).avganger.push({
+  const kall = (sp.estimatedCalls || []).filter((c: any) => !c.cancellation)
+    .map((c: any) => ({
+      quay: c.quay?.id || "?",
+      plattform: c.quay?.publicCode || "",
+      tur: c.serviceJourney?.id || "",
       linje: c.serviceJourney?.line?.publicCode || "",
       til: c.destinationDisplay?.frontText || "",
       tid: c.expectedDepartureTime,
       planlagt: c.aimedDepartureTime,
       sanntid: Boolean(c.realtime),
-    });
-  }
-  const retninger = [...perQuay.values()].map((r) => {
-    // Retningen navngis etter det vanligste reisemålet fra plattformen
+    }))
+    .sort((a: any, b: any) => Date.parse(a.tid) - Date.parse(b.tid));
+  const vanligst = (liste: any[]) => {
     const telling = new Map<string, number>();
-    for (const a of r.avganger) telling.set(a.til, (telling.get(a.til) || 0) + 1);
-    const mot = [...telling.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || "";
-    return { ...r, mot, avganger: r.avganger.slice(0, 6) };
-  }).sort((a, b) => a.plattform.localeCompare(b.plattform));
+    for (const a of liste) telling.set(a.til, (telling.get(a.til) || 0) + 1);
+    return [...telling.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || "";
+  };
+  const avgang = ({ linje, til, tid, planlagt, sanntid, plattform }: any) => ({ linje, til, tid, planlagt, sanntid, plattform });
+  // Vanligvis: én plattform per side av veien, navngitt etter det vanligste reisemålet derfra
+  const perQuay = new Map<string, any[]>();
+  for (const c of kall) perQuay.set(c.quay, [...(perQuay.get(c.quay) || []), c]);
+  const quayer = [...perQuay.entries()].map(([quay, liste]) => ({ quay, plattform: liste[0].plattform, mot: vanligst(liste), liste }));
+  if (new Set(quayer.map((q) => q.mot)).size === quayer.length) {
+    const retninger = quayer.sort((a, b) => a.plattform.localeCompare(b.plattform))
+      .map((q) => ({ quay: q.quay, plattform: q.plattform, mot: q.mot, avganger: q.liste.slice(0, 6).map(avgang) }));
+    return { navn: sp.name, retninger };
+  }
+  // Ellers (samme buss innom flere plattformer, f.eks. en sløyfe): én retning per reisemål,
+  // og hver tur bare én gang – den første avgangen herfra
+  const sett = new Set<string>();
+  const unike = kall.filter((c: any) => !c.tur || (!sett.has(c.tur) && sett.add(c.tur)));
+  const perMaal = new Map<string, any[]>();
+  for (const c of unike) perMaal.set(c.til, [...(perMaal.get(c.til) || []), c]);
+  const retninger = [...perMaal.entries()]
+    .sort((a, b) => b[1].length - a[1].length || Date.parse(a[1][0].tid) - Date.parse(b[1][0].tid))
+    .map(([til, liste]) => ({ quay: `mot:${til}`, plattform: "", mot: til, avganger: liste.slice(0, 6).map(avgang) }));
   return { navn: sp.name, retninger };
 }
 
@@ -556,12 +576,13 @@ async function vaermelding(lat: number, lon: number) {
     tid: t.time,
     temp: t.data?.instant?.details?.air_temperature ?? null,
     vind: t.data?.instant?.details?.wind_speed ?? null,
+    vindretning: t.data?.instant?.details?.wind_from_direction ?? null,
     symbol: t.data?.next_1_hours?.summary?.symbol_code || t.data?.next_6_hours?.summary?.symbol_code || "",
     nedbor: t.data?.next_1_hours?.details?.precipitation_amount ?? null,
   });
   const naa = Date.now();
   const kommende = ts.filter((t: any) => Date.parse(t.time) > naa - 3600_000);
-  const timer = kommende.slice(0, 13).map(punkt);
+  const timer = kommende.slice(0, 48).map(punkt); // hele neste døgn og vel så det (detaljvisningen)
   // Dager: min/maks og symbol rundt midt på dagen (norsk tid)
   const dager = new Map<string, any>();
   for (const t of kommende) {
@@ -573,7 +594,7 @@ async function vaermelding(lat: number, lon: number) {
     d.nedbor += t.data?.next_1_hours?.details?.precipitation_amount ?? 0;
     dager.set(o.dato, d);
   }
-  const dagliste = [...dager.values()].slice(0, 5).map((d) => ({ ...d, symbol: d.symbol || "cloudy", nedbor: Math.round(d.nedbor * 10) / 10 }));
+  const dagliste = [...dager.values()].slice(0, 9).map((d) => ({ ...d, symbol: d.symbol || "cloudy", nedbor: Math.round(d.nedbor * 10) / 10 }));
   return { naa: timer[0] || null, timer, dager: dagliste };
 }
 
@@ -589,24 +610,32 @@ const rensTekst = (s: string) => s.replace(/<!\[CDATA\[|\]\]>/g, "").replace(/<[
   .replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").trim();
 async function hentRss(id: string) {
   const { kilde, url } = RSS[id];
-  const xml = await (await fetch(url, { headers: { "User-Agent": "BraRyd-familieplanlegger/1.0" } })).text();
+  const res = await fetch(url, {
+    headers: { "User-Agent": "BraRyd-familieplanlegger/1.0 github.com/Jurgmaister/braryd-family", "Accept": "application/rss+xml, application/xml;q=0.9, */*;q=0.5" },
+  });
+  if (!res.ok) throw new Error(`${kilde} svarte ${res.status}`);
+  const xml = await res.text();
   const ut: any[] = [];
   for (const m of xml.matchAll(/<item\b[\s\S]*?<\/item>/g)) {
     const it = m[0];
     const felt = (navn: string) => rensTekst(it.match(new RegExp(`<${navn}[^>]*>([\\s\\S]*?)</${navn}>`))?.[1] || "");
     const bilde = it.match(/<media:content[^>]*url="([^"]+)"/)?.[1] || it.match(/<enclosure[^>]*url="([^"]+)"/)?.[1] || "";
     const tittel = felt("title");
-    if (tittel) ut.push({ kilde, tittel, ingress: felt("description").slice(0, 220), lenke: felt("link"), tid: felt("pubDate"), bilde });
+    if (tittel) ut.push({ kilde, tittel, ingress: felt("description").slice(0, 600), lenke: felt("link"), tid: felt("pubDate"), bilde });
   }
+  if (!ut.length) throw new Error(`${kilde}: fant ingen saker i feeden`);
   return ut;
 }
 async function nyheter(kilder: string[]) {
   const ider = kilder.filter((k) => RSS[k]);
+  const feil: string[] = [];
   const lister = await Promise.all((ider.length ? ider : ["nrk", "vestland"]).map((id) =>
-    medCache(`rss:${id}`, 600, () => hentRss(id)).catch(() => [])));  // én kilde som feiler stopper ikke resten
+    medCache(`rss:${id}`, 600, () => hentRss(id)).catch((e) => { feil.push(String(e?.message || e)); return []; })));  // én kilde som feiler stopper ikke resten
   const sett = new Set<string>();
-  return lister.flat().filter((n) => !sett.has(n.tittel) && sett.add(n.tittel))
+  const saker = lister.flat().filter((n) => !sett.has(n.tittel) && sett.add(n.tittel))
     .sort((a, b) => (Date.parse(b.tid) || 0) - (Date.parse(a.tid) || 0)).slice(0, 18);
+  if (feil.length) console.log("nyheter feilet:", feil.join(" | "));
+  return { saker, feil };
 }
 
 async function sok(q: string) {
@@ -965,9 +994,9 @@ Deno.serve(async (req) => {
       const [buss, vaer, nytt] = await Promise.all([
         av("buss") ? null : medCache(`buss:${stopp}`, 25, () => bussavganger(stopp)).catch((e) => ({ feil: String(e.message || e) })),
         av("vaer") ? null : medCache(`vaer:${lat.toFixed(3)},${lon.toFixed(3)}`, 900, () => vaermelding(lat, lon)).catch((e) => ({ feil: String(e.message || e) })),
-        av("nyheter") ? [] : nyheter(kilder).catch(() => []),
+        av("nyheter") ? { saker: [], feil: [] } : nyheter(kilder).catch((e) => ({ saker: [], feil: [String(e?.message || e)] })),
       ]);
-      return json({ buss, vaer, nyheter: nytt, hentet: new Date().toISOString() });
+      return json({ buss, vaer, nyheter: nytt.saker, nyhetsfeil: nytt.feil, hentet: new Date().toISOString() });
     }
     if (action === "butikker-naer") {
       const lat = Number(body.lat), lng = Number(body.lng), km = Math.min(50, Math.max(0, Number(body.km) || 0));

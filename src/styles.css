@@ -434,6 +434,8 @@ fieldset.innsyn .chip:not(.chip-on), fieldset.innsyn .ukedag:not(.ukedag-on) { o
 
 /* ---------- Skjermvisning (#/skjerm) – 1920×1080 som skaleres til skjermen ---------- */
 body.skjerm-modus { cursor: none; overflow: hidden; background: #16261F; }
+body.skjerm-modus.vis-peker { cursor: default; }
+body.skjerm-modus.vis-peker .s-klikk { cursor: pointer; }
 .s-viewport { position: fixed; inset: 0; background: #16261F; overflow: hidden; }
 .s-scene {
   position: absolute; left: 50%; top: 50%; width: 1920px; height: 1080px; transform-origin: center;
@@ -531,3 +533,50 @@ body.skjerm-modus { cursor: none; overflow: hidden; background: #16261F; }
 .s-vaer-lav .s-time-ikon { font-size: 30px; }
 .s-vaer-lav .s-time-nedbor { display: none; }
 .s-vaer-lav .s-timer { gap: 18px; }
+
+/* Detaljvisninger på skjermen (vær og nyheter) */
+.s-klikk { -webkit-tap-highlight-color: transparent; }
+.s-klikk:active { filter: brightness(.96); }
+.s-popup-bak { position: absolute; inset: 0; background: rgba(10, 20, 16, .62); display: flex; align-items: center; justify-content: center; z-index: 10; animation: s-fade .2s ease-out; }
+.s-popup { width: 1720px; height: 940px; background: #F6F1E9; color: #1F2A24; border-radius: 36px; padding: 36px 44px; display: flex; flex-direction: column; box-shadow: 0 30px 80px rgba(0,0,0,.4); animation: s-inn .25s ease-out; }
+.s-popup-topp { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 20px; }
+.s-popup-topp h2 { margin: 0; font-size: 48px; color: #2F5D50; }
+.s-popup-topp p { margin: 4px 0 0; font-size: 22px; color: #6A716B; }
+.s-lukk { width: 84px; height: 84px; border-radius: 50%; border: 0; background: #E7DFD2; font-size: 40px; color: #1F2A24; cursor: pointer; flex-shrink: 0; }
+@keyframes s-fade { from { opacity: 0; } }
+
+.s-pv { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 560px; gap: 40px; }
+.s-pv-venstre, .s-pv-hoyre { display: flex; flex-direction: column; min-height: 0; }
+.s-pv-naa { display: flex; align-items: center; gap: 26px; margin-bottom: 18px; }
+.s-pv-ikon { font-size: 110px; line-height: 1; }
+.s-pv-temp { font-size: 120px; font-weight: 700; letter-spacing: -0.03em; line-height: 1; }
+.s-pv-naa-tekst { display: flex; flex-direction: column; font-size: 26px; color: #4A524C; gap: 2px; }
+.s-pv-naa-tekst b { font-size: 36px; color: #1F2A24; }
+.s-pv-h3 { font-size: 24px; text-transform: uppercase; letter-spacing: .06em; color: #6A716B; margin: 0 0 10px; }
+.s-pv-timer { display: grid; grid-template-columns: repeat(8, 1fr); gap: 8px; }
+.s-pv-time { display: flex; flex-direction: column; align-items: center; background: #EFE8DC; border-radius: 18px; padding: 8px 4px; }
+.s-pv-kl { font-size: 20px; font-weight: 700; color: #6A716B; }
+.s-pv-tikon { font-size: 40px; line-height: 1.1; }
+.s-pv-ttemp { font-size: 28px; font-weight: 700; }
+.s-pv-tned { font-size: 17px; color: #3D6FB6; min-height: 21px; }
+.s-pv-tvind { font-size: 16px; color: #6A716B; }
+.s-pv-dager { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.s-pv-dager li { display: grid; grid-template-columns: 150px 64px 1fr 110px; align-items: center; gap: 12px; padding: 9px 0; border-top: 2px solid #E7DFD2; font-size: 28px; }
+.s-pv-dag { font-weight: 700; }
+.s-pv-dikon { font-size: 44px; line-height: 1; }
+.s-pv-dtemp { color: #6A716B; }
+.s-pv-dtemp b { color: #1F2A24; }
+.s-pv-dned { text-align: right; color: #3D6FB6; font-size: 22px; }
+
+.s-pn { flex: 1; min-height: 0; display: grid; grid-template-columns: 640px 1fr; gap: 40px; }
+.s-pn-liste { list-style: none; margin: 0; padding: 0 8px 0 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+.s-pn-liste li { padding: 14px 18px; border-radius: 18px; cursor: pointer; display: flex; flex-direction: column; gap: 2px; }
+.s-pn-liste li.s-pn-valgt { background: #F3C969; }
+.s-pn-tittel { font-size: 25px; font-weight: 700; line-height: 1.22; }
+.s-pn-meta { font-size: 18px; font-weight: 700; color: #8A6A1F; text-transform: uppercase; letter-spacing: .05em; }
+.s-pn-valgt .s-pn-meta { color: #5B4512; }
+.s-pn-sak { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+.s-pn-sak img { width: 100%; max-height: 460px; object-fit: cover; border-radius: 24px; }
+.s-pn-sak h3 { margin: 0; font-size: 44px; line-height: 1.15; }
+.s-pn-sak p { margin: 0; font-size: 28px; line-height: 1.45; color: #36403A; }
+.s-pn-lenke { font-size: 24px; font-weight: 700; color: #2F5D50; }
