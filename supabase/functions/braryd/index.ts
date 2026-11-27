@@ -577,30 +577,36 @@ async function vaermelding(lat: number, lon: number) {
   return { naa: timer[0] || null, timer, dager: dagliste };
 }
 
-// NRK: toppsaker nasjonalt og for Vestland (RSS)
-const RSS = [
-  { kilde: "NRK", url: "https://www.nrk.no/toppsaker.rss" },
-  { kilde: "NRK Vestland", url: "https://www.nrk.no/vestland/toppsaker.rss" },
-];
+// Nyhetskilder (RSS) – valgene vises under Innstillinger → Infoskjerm
+const RSS: Record<string, { kilde: string; url: string }> = {
+  nrk: { kilde: "NRK", url: "https://www.nrk.no/toppsaker.rss" },
+  vestland: { kilde: "NRK Vestland", url: "https://www.nrk.no/vestland/toppsaker.rss" },
+  sport: { kilde: "NRK Sport", url: "https://www.nrk.no/sport/toppsaker.rss" },
+  kultur: { kilde: "NRK Kultur", url: "https://www.nrk.no/kultur/toppsaker.rss" },
+  urix: { kilde: "NRK Urix", url: "https://www.nrk.no/urix/toppsaker.rss" },
+};
 const rensTekst = (s: string) => s.replace(/<!\[CDATA\[|\]\]>/g, "").replace(/<[^>]+>/g, "")
   .replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").trim();
-async function nyheter() {
-  const alle: any[] = [];
-  await Promise.all(RSS.map(async ({ kilde, url }) => {
-    try {
-      const xml = await (await fetch(url, { headers: { "User-Agent": "BraRyd-familieplanlegger/1.0" } })).text();
-      for (const m of xml.matchAll(/<item\b[\s\S]*?<\/item>/g)) {
-        const it = m[0];
-        const felt = (navn: string) => rensTekst(it.match(new RegExp(`<${navn}[^>]*>([\\s\\S]*?)</${navn}>`))?.[1] || "");
-        const bilde = it.match(/<media:content[^>]*url="([^"]+)"/)?.[1] || it.match(/<enclosure[^>]*url="([^"]+)"/)?.[1] || "";
-        const tittel = felt("title");
-        if (tittel) alle.push({ kilde, tittel, ingress: felt("description").slice(0, 220), lenke: felt("link"), tid: felt("pubDate"), bilde });
-      }
-    } catch { /* én kilde som feiler stopper ikke resten */ }
-  }));
+async function hentRss(id: string) {
+  const { kilde, url } = RSS[id];
+  const xml = await (await fetch(url, { headers: { "User-Agent": "BraRyd-familieplanlegger/1.0" } })).text();
+  const ut: any[] = [];
+  for (const m of xml.matchAll(/<item\b[\s\S]*?<\/item>/g)) {
+    const it = m[0];
+    const felt = (navn: string) => rensTekst(it.match(new RegExp(`<${navn}[^>]*>([\\s\\S]*?)</${navn}>`))?.[1] || "");
+    const bilde = it.match(/<media:content[^>]*url="([^"]+)"/)?.[1] || it.match(/<enclosure[^>]*url="([^"]+)"/)?.[1] || "";
+    const tittel = felt("title");
+    if (tittel) ut.push({ kilde, tittel, ingress: felt("description").slice(0, 220), lenke: felt("link"), tid: felt("pubDate"), bilde });
+  }
+  return ut;
+}
+async function nyheter(kilder: string[]) {
+  const ider = kilder.filter((k) => RSS[k]);
+  const lister = await Promise.all((ider.length ? ider : ["nrk", "vestland"]).map((id) =>
+    medCache(`rss:${id}`, 600, () => hentRss(id)).catch(() => [])));  // én kilde som feiler stopper ikke resten
   const sett = new Set<string>();
-  return alle.filter((n) => !sett.has(n.tittel) && sett.add(n.tittel))
-    .sort((a, b) => (Date.parse(b.tid) || 0) - (Date.parse(a.tid) || 0)).slice(0, 16);
+  return lister.flat().filter((n) => !sett.has(n.tittel) && sett.add(n.tittel))
+    .sort((a, b) => (Date.parse(b.tid) || 0) - (Date.parse(a.tid) || 0)).slice(0, 18);
 }
 
 async function sok(q: string) {
@@ -953,10 +959,13 @@ Deno.serve(async (req) => {
     if (action === "skjerm") {
       const stopp = String(p("stopp") || "NSR:StopPlace:32071");
       const lat = Number(p("lat")) || 60.3442, lon = Number(p("lon")) || 5.186;
+      // Deler som er skrudd av på skjermen hentes ikke
+      const av = (k: string) => p(k) === false || p(k) === "0" || p(k) === "false";
+      const kilder = String(p("kilder") || "nrk,vestland").split(",").map((k) => k.trim()).filter(Boolean);
       const [buss, vaer, nytt] = await Promise.all([
-        medCache(`buss:${stopp}`, 25, () => bussavganger(stopp)).catch((e) => ({ feil: String(e.message || e) })),
-        medCache(`vaer:${lat.toFixed(3)},${lon.toFixed(3)}`, 900, () => vaermelding(lat, lon)).catch((e) => ({ feil: String(e.message || e) })),
-        medCache("nyheter", 600, () => nyheter()).catch(() => []),
+        av("buss") ? null : medCache(`buss:${stopp}`, 25, () => bussavganger(stopp)).catch((e) => ({ feil: String(e.message || e) })),
+        av("vaer") ? null : medCache(`vaer:${lat.toFixed(3)},${lon.toFixed(3)}`, 900, () => vaermelding(lat, lon)).catch((e) => ({ feil: String(e.message || e) })),
+        av("nyheter") ? [] : nyheter(kilder).catch(() => []),
       ]);
       return json({ buss, vaer, nyheter: nytt, hentet: new Date().toISOString() });
     }

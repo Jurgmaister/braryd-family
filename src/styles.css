@@ -515,3 +515,19 @@ body.skjerm-modus { cursor: none; overflow: hidden; background: #16261F; }
 .s-nyhet-kilde { font-size: 18px; font-weight: 700; color: #F3C969; text-transform: uppercase; letter-spacing: .06em; }
 .s-nyheter .s-tom { color: #B9C6BF; }
 @keyframes s-inn { from { opacity: 0; transform: translateY(8px); } }
+.s-buss.s-fyll { flex: 1; }
+.s-nyheter.s-fyll { height: auto; flex: 1; align-content: start; }
+/* Forhåndsvisning av infoskjermen (Innstillinger → Infoskjerm) */
+.skjerm-forhand { position: relative; width: 100%; border-radius: 14px; overflow: hidden; background: #16261F; box-shadow: 0 2px 10px rgba(0,0,0,.12); }
+.skjerm-forhand iframe { position: absolute; left: 0; top: 0; border: 0; transform-origin: 0 0; pointer-events: none; }
+/* Mange bussavganger sammen med været time for time: tettere rader */
+.s-buss.s-tett .s-tittel { margin-bottom: 6px; }
+.s-buss.s-tett .s-avgang { padding: 1px 0; font-size: 25px; }
+.s-buss.s-tett .s-linje { padding: 2px 10px; font-size: 23px; }
+.s-buss.s-tett .s-tid { font-size: 28px; }
+.s-buss.s-tett .s-retning + .s-retning { margin-top: 6px; padding-top: 6px; }
+.s-vaer-lav { padding: 8px 22px; }
+.s-vaer-lav .s-time { flex-direction: row; gap: 8px; justify-content: center; }
+.s-vaer-lav .s-time-ikon { font-size: 30px; }
+.s-vaer-lav .s-time-nedbor { display: none; }
+.s-vaer-lav .s-timer { gap: 18px; }

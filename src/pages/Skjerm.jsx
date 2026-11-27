@@ -1,21 +1,20 @@
 import { useEffect, useMemo, useState } from 'react';
 import { callFunction } from '../supabase.js';
-import { useHendelser, useMedlemmer, useMiddager, hentPlan, navnFor, fargeFor, eiereFor } from '../data.js';
+import { useHendelser, useMedlemmer, useMiddager, hentPlan, navnFor, fargeFor, eiereFor, useInnstillingerLive, skjermValg } from '../data.js';
 import { utvid } from './Kalender.jsx';
 import { UKEDAGER, MND, isoDato, iDag, fraIso, mandagI, leggTilDager, klokke } from '../util.js';
 
 // Skjermvisning for TV eller nettbrett: …/#/skjerm
-// Valg i adressen: ?stopp=NSR:StopPlace:32071&lat=60.3442&lon=5.186 (holdeplass og sted for været)
+// Hva som vises velges under Innstillinger → Infoskjerm. Adressen kan overstyre holdeplass og sted for været:
+// ?stopp=NSR:StopPlace:32071&lat=60.3442&lon=5.186
 const W = 1920; const H = 1080;
-const STANDARD = { stopp: 'NSR:StopPlace:32071', lat: 60.3442, lon: 5.186 }; // Myren, ved Vatnaneset 5
+const STED = { lat: 60.3442, lon: 5.186 }; // Vatnaneset 5
+// Bredden på kolonnene (andel) – kolonner som er skrudd av gir plass til de andre
+const BREDDE = { kalender: 660, middager: 460, hoyre: 664 };
 
-function useParams() {
+function useAdresse() {
   const q = new URLSearchParams(window.location.hash.split('?')[1] || '');
-  return {
-    stopp: q.get('stopp') || STANDARD.stopp,
-    lat: Number(q.get('lat')) || STANDARD.lat,
-    lon: Number(q.get('lon')) || STANDARD.lon,
-  };
+  return { stopp: q.get('stopp') || '', lat: Number(q.get('lat')) || STED.lat, lon: Number(q.get('lon')) || STED.lon };
 }
 
 function useSkala() {
@@ -68,7 +67,13 @@ function minutterTil(iso, naa) {
 }
 
 export default function Skjerm() {
-  const params = useParams();
+  const adresse = useAdresse();
+  const valg = skjermValg(useInnstillingerLive());
+  const vis = valg.vis;
+  const params = {
+    stopp: adresse.stopp || valg.stopp, lat: adresse.lat, lon: adresse.lon,
+    buss: !!vis.buss, vaer: !!(vis.vaer_topp || vis.vaer_timer), nyheter: !!vis.nyheter, kilder: (valg.kilder || []).join(','),
+  };
   const skala = useSkala();
   const naa = useNaa(1000);
   const { rader: hendelser } = useHendelser();
@@ -94,7 +99,7 @@ export default function Skjerm() {
     hent();
     const t = setInterval(hent, 30000);
     return () => clearInterval(t);
-  }, [params.stopp, params.lat, params.lon]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [params.stopp, params.lat, params.lon, params.buss, params.vaer, params.nyheter, params.kilder]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Ukens middager (oppdateres hvert 5. minutt og ved ny dag)
   const idag = iDag();
@@ -108,7 +113,7 @@ export default function Skjerm() {
   }, [ukedager[0]]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Nyhetene byttes hvert 12. sekund
-  const nyheter = ekstern?.nyheter || [];
+  const nyheter = (vis.nyheter && ekstern?.nyheter) || [];
   useEffect(() => {
     if (nyheter.length <= 3) return undefined;
     const t = setInterval(() => setNyhetNr((n) => (n + 3) % nyheter.length), 12000);
@@ -117,16 +122,21 @@ export default function Skjerm() {
 
   const byId = useMemo(() => new Map((middager || []).map((m) => [m.id, m])), [middager]);
   const kalenderDager = useMemo(() => {
-    const til = isoDato(leggTilDager(fraIso(idag), 6));
+    const antall = Math.max(2, Number(valg.kal_dager) || 7);
+    const til = isoDato(leggTilDager(fraIso(idag), antall - 1));
     const alle = utvid(hendelser || [], idag, til);
-    return Array.from({ length: 7 }, (_, i) => {
+    return Array.from({ length: antall }, (_, i) => {
       const d = isoDato(leggTilDager(fraIso(idag), i));
       return { dato: d, liste: alle.filter((h) => h.forekomst === d) };
     }).filter((d, i) => i < 2 || d.liste.length); // i dag og i morgen alltid, ellers bare dager med noe
-  }, [hendelser, idag]);
+  }, [hendelser, idag, valg.kal_dager]);
 
   const vaer = ekstern?.vaer;
   const buss = ekstern?.buss;
+  const antallBusser = Math.min(5, Math.max(1, Number(valg.busser) || 3));
+  const hoyre = vis.buss || vis.vaer_timer;
+  const kolonner = [vis.kalender && BREDDE.kalender, vis.middager && BREDDE.middager, hoyre && BREDDE.hoyre]
+    .filter(Boolean).map((b) => `${b}fr`).join(' ');
   const synligeNyheter = nyheter.length ? [0, 1, 2].map((i) => nyheter[(nyhetNr + i) % nyheter.length]).filter(Boolean) : [];
   const dagNavn = (d) => (d === idag ? 'I dag' : d === isoDato(leggTilDager(fraIso(idag), 1)) ? 'I morgen' : UKEDAGER[fraIso(d).getDay()][0].toUpperCase() + UKEDAGER[fraIso(d).getDay()].slice(1));
 
@@ -141,7 +151,7 @@ export default function Skjerm() {
             <span>{naa.getDate()}. {['januar', 'februar', 'mars', 'april', 'mai', 'juni', 'juli', 'august', 'september', 'oktober', 'november', 'desember'][naa.getMonth()]}</span>
           </div>
           <div className="vokse" />
-          {vaer?.dager?.length > 1 && (
+          {vis.vaer_topp && vaer?.dager?.length > 1 && (
             <div className="s-dager">
               {vaer.dager.slice(1, 4).map((d) => (
                 <div key={d.dato} className="s-dag">
@@ -152,7 +162,7 @@ export default function Skjerm() {
               ))}
             </div>
           )}
-          {vaer?.naa && (
+          {vis.vaer_topp && vaer?.naa && (
             <div className="s-vaer-naa">
               <span className="s-vaer-ikon">{vaerIkon(vaer.naa.symbol)}</span>
               <span className="s-vaer-temp">{grader(vaer.naa.temp)}</span>
@@ -162,11 +172,13 @@ export default function Skjerm() {
               </span>
             </div>
           )}
-          <div className="s-merke">BraRyd<span>Vær: MET Norge</span></div>
+          <div className="s-merke">BraRyd{(vis.vaer_topp || vis.vaer_timer) && <span>Vær: MET Norge</span>}</div>
         </header>
 
-        <div className="s-grid">
+        {kolonner && (
+        <div className="s-grid" style={{ gridTemplateColumns: kolonner }}>
           {/* Kalender */}
+          {vis.kalender && (
           <section className="s-kort s-kalender">
             <h2 className="s-tittel">📅 Kalender</h2>
             <div className="s-kal-liste">
@@ -201,8 +213,10 @@ export default function Skjerm() {
               ))}
             </div>
           </section>
+          )}
 
           {/* Middager */}
+          {vis.middager && (
           <section className="s-kort s-middag">
             <h2 className="s-tittel">🍽️ Middager denne uken</h2>
             <ul className="s-middagsliste">
@@ -218,10 +232,13 @@ export default function Skjerm() {
               })}
             </ul>
           </section>
+          )}
 
           {/* Buss og vær */}
+          {hoyre && (
           <div className="s-hoyre">
-            <section className="s-kort s-buss">
+            {vis.buss && (
+            <section className={['s-kort s-buss', !vis.vaer_timer && 's-fyll', vis.vaer_timer && antallBusser >= 4 && 's-tett'].filter(Boolean).join(' ')}>
               <h2 className="s-tittel">🚌 Buss fra {buss?.navn || 'Myren'}</h2>
               {buss?.feil && <div className="s-tom">Fikk ikke hentet avganger</div>}
               {!buss && <div className="s-tom">Henter avganger …</div>}
@@ -229,7 +246,7 @@ export default function Skjerm() {
               {(buss?.retninger || []).slice(0, 2).map((r) => (
                 <div key={r.quay} className="s-retning">
                   <div className="s-retning-mot">Mot {r.mot}</div>
-                  {r.avganger.filter((a) => Date.parse(a.tid) > naa.getTime() - 30000).slice(0, 3).map((a, i) => (
+                  {r.avganger.filter((a) => Date.parse(a.tid) > naa.getTime() - 30000).slice(0, antallBusser).map((a, i) => (
                     <div key={`${a.linje}${a.tid}${i}`} className="s-avgang">
                       <span className="s-linje">{a.linje}</span>
                       <span className="s-til">{a.til}</span>
@@ -239,8 +256,10 @@ export default function Skjerm() {
                 </div>
               ))}
             </section>
+            )}
 
-            <section className="s-kort s-vaer">
+            {vis.vaer_timer && (
+            <section className={vis.buss && antallBusser >= 5 ? 's-kort s-vaer s-vaer-lav' : 's-kort s-vaer'}>
               {!vaer && <div className="s-tom">Henter værmelding …</div>}
               {vaer?.timer?.length > 0 && (
                 <div className="s-timer">
@@ -255,11 +274,15 @@ export default function Skjerm() {
                 </div>
               )}
             </section>
+            )}
           </div>
+          )}
         </div>
+        )}
 
         {/* Nyheter */}
-        <footer className="s-nyheter">
+        {vis.nyheter && (
+        <footer className={kolonner ? 's-nyheter' : 's-nyheter s-fyll'}>
           {synligeNyheter.map((n) => (
             <article key={n.tittel} className="s-nyhet">
               {n.bilde && <img src={n.bilde} alt="" />}
@@ -271,6 +294,7 @@ export default function Skjerm() {
           ))}
           {!synligeNyheter.length && <div className="s-tom">Henter nyheter …</div>}
         </footer>
+        )}
       </div>
     </div>
   );

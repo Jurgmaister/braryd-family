@@ -14,6 +14,7 @@ import Oppgaver from './pages/Oppgaver.jsx';
 import Kalender from './pages/Kalender.jsx';
 import Admin from './pages/Admin.jsx';
 import Skjerm from './pages/Skjerm.jsx';
+import SkjermOppsett from './pages/SkjermOppsett.jsx';
 import TabBar from './components/TabBar.jsx';
 import Toast from './components/Toast.jsx';
 
@@ -90,6 +91,7 @@ function Skall({ route, email }) {
   else if (seksjon === 'oppgaver') side = <Oppgaver email={email} />;
   else if (seksjon === 'innstillinger') side = <Innstillinger email={email} />;
   else if (seksjon === 'admin') { side = <Admin />; aktiv = 'innstillinger'; }
+  else if (seksjon === 'infoskjerm') { side = <SkjermOppsett />; aktiv = 'innstillinger'; }
   else { side = <Kalender email={email} />; aktiv = 'kalender'; }
 
   return (

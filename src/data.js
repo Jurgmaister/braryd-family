@@ -154,6 +154,66 @@ const innstillingStore = lagStore(async () => {
 export const useInnstillinger = () => useStore(innstillingStore);
 export const lastInnstillingerPaaNytt = () => innstillingStore.last();
 
+// ---------- Infoskjermen (#/skjerm) ----------
+export const HOLDEPLASSER = [
+  { id: 'NSR:StopPlace:32071', navn: 'Myren', info: 'ca. 70 m fra Vatnaneset 5' },
+  { id: 'NSR:StopPlace:32076', navn: 'Skansen', info: '' },
+  { id: 'NSR:StopPlace:32107', navn: 'Håkonshellaveien', info: '' },
+];
+export const NYHETSKILDER = [
+  { id: 'nrk', navn: 'NRK' },
+  { id: 'vestland', navn: 'NRK Vestland' },
+  { id: 'sport', navn: 'NRK Sport' },
+  { id: 'kultur', navn: 'NRK Kultur' },
+  { id: 'urix', navn: 'NRK Urix (utenriks)' },
+];
+export const SKJERMDELER = [
+  { id: 'vaer_topp', navn: 'Vær nå og neste dager', info: 'Øverst ved klokken' },
+  { id: 'kalender', navn: 'Kalender' },
+  { id: 'middager', navn: 'Middager denne uken' },
+  { id: 'buss', navn: 'Bussavganger' },
+  { id: 'vaer_timer', navn: 'Vær time for time' },
+  { id: 'nyheter', navn: 'Nyheter' },
+];
+export const SKJERM_STANDARD = {
+  vis: { vaer_topp: true, kalender: true, middager: true, buss: true, vaer_timer: true, nyheter: true },
+  stopp: HOLDEPLASSER[0].id,
+  busser: 3,
+  kal_dager: 7,
+  kilder: ['nrk', 'vestland'],
+};
+// Lagrede valg slått sammen med standard (nye valg får standardverdi)
+export function skjermValg(inn) {
+  const s = (inn && inn.skjerm) || {};
+  return { ...SKJERM_STANDARD, ...s, vis: { ...SKJERM_STANDARD.vis, ...(s.vis || {}) } };
+}
+export const skjermKlar = (inn) => !!inn && 'skjerm' in inn; // false = skjerm.sql er ikke kjørt
+export async function lagreSkjerm(ny) {
+  const gammel = innstillingStore.get();
+  innstillingStore.set({ ...gammel, skjerm: ny }); // vises med en gang
+  const { error } = await supabase.from('innstillinger').update({ skjerm: ny }).eq('id', 1);
+  if (error) {
+    innstillingStore.set(gammel);
+    throw new Error(/skjerm/.test(error.message) ? 'Kjør skjerm.sql i Supabase først' : error.message);
+  }
+  try { new BroadcastChannel('braryd-skjerm').postMessage('endret'); } catch { /* forhåndsvisningen henter uansett */ }
+}
+// Skjermen følger med på endringer: sanntid, og henter på nytt hvert 5. minutt i tilfelle
+export function useInnstillingerLive() {
+  const inn = useInnstillinger();
+  useEffect(() => {
+    const kanal = supabase.channel(kanalnavn('innstillinger'))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'innstillinger' }, () => innstillingStore.last().catch(() => {}))
+      .subscribe();
+    const t = setInterval(() => innstillingStore.last().catch(() => {}), 300000);
+    // Forhåndsvisningen og skjermer i andre faner på samme enhet oppdateres med en gang
+    let bc = null;
+    try { bc = new BroadcastChannel('braryd-skjerm'); bc.onmessage = () => innstillingStore.last().catch(() => {}); } catch { /* ikke støttet */ }
+    return () => { supabase.removeChannel(kanal); clearInterval(t); bc?.close(); };
+  }, []);
+  return inn;
+}
+
 // ---------- Lagrede handlelister ----------
 const listeStore = lagStore(async () => {
   const { data, error } = await supabase.from('lagrede_lister').select('*').order('navn');

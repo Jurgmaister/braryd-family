@@ -45,6 +45,11 @@ export default function Innstillinger({ email }) {
           <Icon name="chevronR" />
         </a>
       )}
+      <a className="card card-link" href="#/infoskjerm">
+        <Icon name="tv" />
+        <span className="vokse"><b>Infoskjerm</b><br /><span className="muted liten">Velg hva TV-en eller nettbrettet viser</span></span>
+        <Icon name="chevronR" />
+      </a>
       <Varsler />
       <Siri />
       <TilbudInnstillinger />

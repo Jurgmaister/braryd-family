@@ -231,5 +231,6 @@ Oppdater funksjonen (**Edge Functions → braryd → Code**, lim inn `supabase/f
 Åpne **https://jurgmaister.github.io/braryd-family/#/skjerm** på TV-en eller nettbrettet og logg inn. Siden er laget for 1920×1080 og skalerer seg til skjermen. Den viser klokke og dato, været nå og de neste dagene, kalenderen for i dag og de kommende dagene, ukens middager, neste bussavganger fra Myren i hver retning (sanntid fra Entur/Skyss) og nyheter fra NRK og NRK Vestland som bytter hvert 12. sekund.
 
 - Bussen oppdateres hvert 30. sekund, været hvert 15. minutt og nyhetene hvert 10. minutt.
-- Annen holdeplass eller sted for været: legg til i adressen, f.eks. `#/skjerm?stopp=NSR:StopPlace:32076` (Skansen) eller `&lat=60.34&lon=5.19`. Myren er `NSR:StopPlace:32071`.
+- **Velg hva som vises:** Innstillinger → **Infoskjerm**. Skru av og på vær, kalender, middager, buss, vær time for time og nyheter, velg holdeplass, antall avganger, hvor mange dager kalenderen viser og nyhetskilder. Endringene vises på skjermen med en gang, og siden har en levende forhåndsvisning. Krever at **skjerm.sql** er kjørt (SQL Editor → New query → lim inn → Run).
+- Adressen kan fortsatt overstyre holdeplass og sted for været, f.eks. `#/skjerm?stopp=NSR:StopPlace:32076` eller `&lat=60.34&lon=5.19`.
 - Tips: lag en egen innlogging for skjermen med kun innsyn under Admin.
