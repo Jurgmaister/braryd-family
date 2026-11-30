@@ -4,6 +4,8 @@ import {
   useMiddager, hentPlan, settPlan, fjernPlan, middagFraNavn, leggTilVarer, kanalnavn, useRett,
 } from '../data.js';
 import KunInnsyn from '../components/KunInnsyn.jsx';
+import Oppskriftsbilder from '../components/Oppskriftsbilder.jsx';
+import { MiddagSkjema } from './Middager.jsx';
 import {
   UKEDAGER, MND, isoDato, iDag, mandagI, leggTilDager, ukenummer, fraIso, relativDato, ingrediensLinjer, normaliser,
 } from '../util.js';
@@ -18,6 +20,7 @@ export default function Uke() {
   const [mandag, setMandag] = useState(() => mandagI(new Date()));
   const [plan, setPlan] = useState({});
   const [valgt, setValgt] = useState(null);
+  const [redigerId, setRedigerId] = useState(null); // middag som er åpnet for å legge til oppskrift
   const middager = useMiddager();
   const kan = useRett('middag');
   const kanHandle = useRett('handle');
@@ -112,12 +115,14 @@ export default function Uke() {
       )}
 
       <DagSheet dato={valgt} rad={valgt ? plan[valgt] : null} middager={middager || []} byId={byId} kan={kan} kanHandle={kanHandle}
-        onClose={() => setValgt(null)} onEndret={() => last()} />
+        onClose={() => setValgt(null)} onEndret={() => last()}
+        onRediger={(id) => { setValgt(null); setRedigerId(id); }} />
+      <MiddagSkjema middag={redigerId ? byId.get(redigerId) || null : null} kan={kan} onClose={() => setRedigerId(null)} />
     </main>
   );
 }
 
-function DagSheet({ dato, rad, middager, byId, kan, kanHandle, onClose, onEndret }) {
+function DagSheet({ dato, rad, middager, byId, kan, kanHandle, onClose, onEndret, onRediger }) {
   const [velger, setVelger] = useState(false);
   const [sok, setSok] = useState('');
   const [notat, setNotat] = useState('');
@@ -202,14 +207,20 @@ function DagSheet({ dato, rad, middager, byId, kan, kanHandle, onClose, onEndret
             <Icon name="external" size={18} /> Åpne oppskriften
           </a>
         )}
+        {m?.bilder?.length > 0 && <Oppskriftsbilder stier={m.bilder} />}
         {ingredienser.length > 0 && kanHandle && (
           <button type="button" className="btn btn-ghost" disabled={jobber}
             onClick={() => gjor(() => leggTilVarer(ingredienser, 'middag'), `La til ${ingredienser.length} varer på handlelisten`)}>
             <Icon name="cart" size={18} /> Legg {ingredienser.length} ingredienser på handlelisten
           </button>
         )}
-        {m && !m.oppskrift_url && !ingredienser.length && (
-          <a className="muted liten" href="#/middager">Legg til oppskriftslenke og ingredienser under Middager</a>
+        {m && (kan || m.notat || ingredienser.length > 0) && (
+          <a className="muted liten" href={`#/middager?apne=${m.id}`}
+            onClick={(e) => { e.preventDefault(); onRediger(m.id); }}>
+            {!kan ? 'Se hele middagen'
+              : !m.oppskrift_url && !ingredienser.length && !m.bilder?.length ? 'Legg til oppskrift, bilder og ingredienser'
+                : 'Endre oppskrift, bilder og ingredienser'}
+          </a>
         )}
         <label className="field">Notat for dagen
           <input value={notat} placeholder="F.eks. «Trening til 18» eller «Bestemor kommer»" onChange={(e) => setNotat(e.target.value)}

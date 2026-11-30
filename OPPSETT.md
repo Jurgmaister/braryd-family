@@ -236,3 +236,14 @@ Oppdater funksjonen (**Edge Functions → braryd → Code**, lim inn `supabase/f
 - Hvis nyhetene ikke kommer, står årsaken nederst på skjermen. Nyhetene lagres i databasen og hentes fra NRK høyst hvert 15. minutt; ber NRK oss vente (429), venter appen 20 minutter og viser de forrige nyhetene så lenge.
 - Adressen kan fortsatt overstyre holdeplass og sted for været, f.eks. `#/skjerm?stopp=NSR:StopPlace:32076` eller `&lat=60.34&lon=5.19`.
 - Tips: lag en egen innlogging for skjermen med kun innsyn under Admin.
+
+---
+
+## Bilder av oppskrifter
+
+Kjør **`supabase/oppskriftsbilder.sql`** i SQL Editor (New query → lim inn → Run). Den lager et privat lagringsområde («oppskrifter») og en kolonne for bildene på middagene. Ingen ny funksjon trengs.
+
+- Åpne en middag (under **Middager**, eller trykk på «Legg til oppskrift, bilder og ingredienser» når du har trykket på en dag i ukeplanen) → **Legg til bilde**. På mobilen kan du ta bilde av kokeboka eller velge fra bildene dine. Flere bilder per middag går fint.
+- Bildene gjøres mindre før de lastes opp (maks 2000 px), så de tar lite plass. Gratisplanen i Supabase har 1 GB lagring – det holder til flere tusen bilder.
+- Bildene vises i ukeplanen når du trykker på dagen. Trykk på et bilde for å se det stort; sveip eller bruk pilene for neste.
+- Bare familien kan se bildene, og bare de som kan endre middager kan legge til eller fjerne dem.

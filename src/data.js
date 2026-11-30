@@ -433,10 +433,12 @@ export async function lagreMiddag(m) {
     navn: m.navn.trim(), oppskrift_url: (m.oppskrift_url || '').trim(), ingredienser: m.ingredienser || '',
     notat: m.notat || '', favoritt: Boolean(m.favoritt),
   };
+  if (Array.isArray(m.bilder)) rad.bilder = m.bilder; // kolonnen finnes når oppskriftsbilder.sql er kjørt
   const q = m.id ? supabase.from('middager').update(rad).eq('id', m.id) : supabase.from('middager').insert(rad);
   const { data, error } = await q.select().single();
   if (error) {
     if (error.code === '23505') throw new Error('Det finnes allerede en middag med det navnet.');
+    if (/bilder/.test(error.message || '')) throw new Error('Kjør oppskriftsbilder.sql i Supabase for å lagre bilder');
     throw error;
   }
   await middagStore.last();
@@ -444,9 +446,65 @@ export async function lagreMiddag(m) {
 }
 
 export async function slettMiddag(id) {
+  const bilder = (middagStore.get() || []).find((m) => m.id === id)?.bilder || [];
   const { error } = await supabase.from('middager').delete().eq('id', id);
   if (error) throw error;
+  if (bilder.length) await slettOppskriftsbilder(bilder);
   await middagStore.last();
+}
+
+// ---------- Bilder av oppskrifter (privat lagringsområde «oppskrifter») ----------
+const BILDEMAPPE = 'oppskrifter';
+// Gjør bildet mindre før opplasting (maks 2000 px, JPEG) – raskere og tar mindre plass
+async function krympBilde(fil) {
+  try {
+    const bilde = await createImageBitmap(fil);
+    const skala = Math.min(1, 2000 / Math.max(bilde.width, bilde.height));
+    const lerret = document.createElement('canvas');
+    lerret.width = Math.round(bilde.width * skala);
+    lerret.height = Math.round(bilde.height * skala);
+    lerret.getContext('2d').drawImage(bilde, 0, 0, lerret.width, lerret.height);
+    bilde.close?.();
+    const blob = await new Promise((ok) => lerret.toBlob(ok, 'image/jpeg', 0.82));
+    if (blob && blob.size < fil.size) return { data: blob, type: 'image/jpeg', ending: 'jpg' };
+  } catch { /* bruk originalen */ }
+  const ending = (fil.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
+  return { data: fil, type: fil.type || 'image/jpeg', ending };
+}
+export async function lastOppOppskriftsbilde(fil) {
+  const { data, type, ending } = await krympBilde(fil);
+  const sti = `${new Date().toISOString().slice(0, 7)}/${crypto.randomUUID()}.${ending}`;
+  const { error } = await supabase.storage.from(BILDEMAPPE).upload(sti, data, { contentType: type, upsert: false });
+  if (error) {
+    if (/bucket/i.test(error.message || '')) throw new Error('Kjør oppskriftsbilder.sql i Supabase først');
+    if (/row-level|policy|security/i.test(error.message || '')) throw new Error('Du har ikke tilgang til å legge til bilder');
+    throw new Error(`Kunne ikke laste opp bildet: ${error.message}`);
+  }
+  return sti;
+}
+export async function slettOppskriftsbilder(stier) {
+  if (!stier?.length) return;
+  await supabase.storage.from(BILDEMAPPE).remove(stier).catch(() => {});
+  stier.forEach((s) => bildeUrler.delete(s));
+}
+// Midlertidige lenker til de private bildene (gyldige i 2 timer, gjenbrukes i 1,5 time)
+const bildeUrler = new Map();
+export function useBildeUrler(stier) {
+  const nokkel = (stier || []).join('|');
+  const [urler, setUrler] = useState(() => Object.fromEntries((stier || []).map((s) => [s, bildeUrler.get(s)?.url]).filter(([, u]) => u)));
+  useEffect(() => {
+    let aktiv = true;
+    const liste = nokkel ? nokkel.split('|') : [];
+    const mangler = liste.filter((s) => !(bildeUrler.get(s)?.til > Date.now()));
+    const ferdig = () => aktiv && setUrler(Object.fromEntries(liste.map((s) => [s, bildeUrler.get(s)?.url]).filter(([, u]) => u)));
+    if (!mangler.length) { ferdig(); return undefined; }
+    supabase.storage.from(BILDEMAPPE).createSignedUrls(mangler, 7200).then(({ data }) => {
+      for (const r of data || []) if (r.signedUrl) bildeUrler.set(r.path, { url: r.signedUrl, til: Date.now() + 5400000 });
+      ferdig();
+    }).catch(() => {});
+    return () => { aktiv = false; };
+  }, [nokkel]);
+  return urler;
 }
 
 // Finn eller lag en middag ut fra navn

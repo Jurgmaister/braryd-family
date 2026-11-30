@@ -1,5 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
-import { useMiddager, lagreMiddag, slettMiddag, settPlan, leggTilVarer, useRett } from '../data.js';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useMiddager, lagreMiddag, slettMiddag, settPlan, leggTilVarer, useRett, lastOppOppskriftsbilde, slettOppskriftsbilder,
+} from '../data.js';
+import Oppskriftsbilder from '../components/Oppskriftsbilder.jsx';
 import KunInnsyn from '../components/KunInnsyn.jsx';
 import { relativDato, normaliser, ingrediensLinjer, iDag } from '../util.js';
 import Topbar from '../components/Topbar.jsx';
@@ -21,6 +24,13 @@ export default function Middager() {
   const [sort, setSort] = useState('mest');
   const [apen, setApen] = useState(null); // middag-objekt, eller {} for ny
   const kan = useRett('middag');
+
+  // #/middager?apne=12 åpner middagen med en gang (lenke fra ukeplanen)
+  useEffect(() => {
+    const id = Number(new URLSearchParams(window.location.hash.split('?')[1] || '').get('apne'));
+    const m = id && (middager || []).find((x) => x.id === id);
+    if (m) { setApen(m); window.history.replaceState(null, '', '#/middager'); }
+  }, [middager]);
 
   const liste = useMemo(() => {
     const q = normaliser(sok);
@@ -73,7 +83,9 @@ export default function Middager() {
                   {m.antall ? `Spist ${m.antall} ${m.antall === 1 ? 'gang' : 'ganger'} · sist ${relativDato(m.sist)}` : 'Ikke spist ennå'}
                 </span>
               </span>
-              {m.oppskrift_url && <span className="merke"><Icon name="link" size={14} /> Oppskrift</span>}
+              {(m.oppskrift_url || m.bilder?.length > 0) && (
+                <span className="merke"><Icon name={m.bilder?.length ? 'image' : 'link'} size={14} /> Oppskrift</span>
+              )}
             </button>
           </li>
         ))}
@@ -85,14 +97,35 @@ export default function Middager() {
   );
 }
 
-function MiddagSkjema({ middag, kan, onClose }) {
+export function MiddagSkjema({ middag, kan, onClose: lukkSkjema }) {
   const [f, setF] = useState({});
   const [jobber, setJobber] = useState(false);
+  const [laster, setLaster] = useState(false);
   const [dato, setDato] = useState(iDag());
-  useEffect(() => { setF(middag ? { ...middag } : {}); setDato(iDag()); }, [middag]);
+  const nyeBilder = useRef([]); // lastet opp, men ikke lagret ennå
+  useEffect(() => { setF(middag ? { ...middag } : {}); setDato(iDag()); nyeBilder.current = []; }, [middag]);
   if (!middag) return null;
   const ny = !middag.id;
   const sett = (k) => (e) => setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
+
+  // Lukkes uten å lagre: bilder som ble lastet opp nå, fjernes igjen
+  function onClose() {
+    if (nyeBilder.current.length) slettOppskriftsbilder(nyeBilder.current);
+    nyeBilder.current = [];
+    lukkSkjema();
+  }
+
+  async function leggTilBilder(filer) {
+    setLaster(true);
+    try {
+      for (const fil of filer) {
+        const sti = await lastOppOppskriftsbilde(fil);
+        nyeBilder.current.push(sti);
+        setF((x) => ({ ...x, bilder: [...(x.bilder || []), sti] }));
+      }
+    } catch (e) { toast(e.message); } finally { setLaster(false); }
+  }
+  const fjernBilde = (sti) => setF((x) => ({ ...x, bilder: (x.bilder || []).filter((b) => b !== sti) }));
 
   async function lagre(lukk = true) {
     if (!f.navn?.trim()) { toast('Middagen må ha et navn'); return null; }
@@ -100,7 +133,12 @@ function MiddagSkjema({ middag, kan, onClose }) {
     setJobber(true);
     try {
       const lagret = await lagreMiddag(f);
-      if (lukk) { toast('Lagret'); onClose(); }
+      // Bilder som ble fjernet, slettes fra lagringen først når endringen er lagret
+      const fjernet = (middag.bilder || []).filter((b) => !(f.bilder || []).includes(b));
+      const ubrukte = nyeBilder.current.filter((b) => !(f.bilder || []).includes(b));
+      nyeBilder.current = [];
+      slettOppskriftsbilder([...fjernet, ...ubrukte]);
+      if (lukk) { toast('Lagret'); lukkSkjema(); }
       return lagret;
     } catch (e) { toast(e.message); return null; } finally { setJobber(false); }
   }
@@ -110,7 +148,7 @@ function MiddagSkjema({ middag, kan, onClose }) {
     if (!m) return;
     await settPlan(dato, { middag_id: m.id, tekst: '' });
     toast('Lagt inn i ukeplanen');
-    onClose();
+    lukkSkjema();
   }
 
   async function slett() {
@@ -138,6 +176,10 @@ function MiddagSkjema({ middag, kan, onClose }) {
             {f.oppskrift_url && <a className="ikonknapp" href={f.oppskrift_url} target="_blank" rel="noopener" aria-label="Åpne oppskrift"><Icon name="external" size={18} /></a>}
           </div>
         </label>
+        <div className="field">Bilder av oppskriften <span className="muted feltinfo">ta bilde av kokeboka eller velg fra bildene dine</span>
+          <Oppskriftsbilder stier={f.bilder || []} laster={laster}
+            onLeggTil={kan ? leggTilBilder : undefined} onFjern={kan ? fjernBilde : undefined} />
+        </div>
         <label className="field">Ingredienser <span className="muted feltinfo">én per linje – kan legges rett på handlelisten</span>
           <textarea rows={6} value={f.ingredienser || ''} onChange={sett('ingredienser')} placeholder={'400 g kjøttdeig\nTacoskjell\nRømme\nSalat'} />
         </label>
