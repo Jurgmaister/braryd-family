@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { supabase, callFunction } from '../supabase.js';
 import { useOppgaver, useMedlemmer, navnFor, fargeFor, lagreOppgave, useRett, tildelteFor, harOppgaven } from '../data.js';
 import KunInnsyn from '../components/KunInnsyn.jsx';
@@ -77,14 +77,15 @@ export default function Oppgaver({ email }) {
           ))}
       </div>
 
+      {kan && <HurtigOppgave medlemmer={medlemmer} meg={meg} filter={filter} onFlereValg={(utkast) => setApen(utkast)} />}
+
       {!kan && <KunInnsyn hva="oppgavene (du kan krysse av dine egne)" />}
       {feil && <p className="feil">{feil}</p>}
       {rader == null && <div className="spinner" />}
       {rader && !aapne.length && (
         <div className="tom">
           <p className="stor-tittel">{filter === 'alle' ? 'Ingen oppgaver' : 'Ingenting her'} 🎉</p>
-          <p className="muted">Lag en oppgave, gi den til noen i familien og sett en frist. Faste oppgaver kommer tilbake av seg selv.</p>
-          {kan && <button type="button" className="btn btn-primary" onClick={() => setApen({})}>Ny oppgave</button>}
+          <p className="muted">Skriv en oppgave i feltet over, velg hvem og frist. Faste oppgaver (som kommer tilbake av seg selv) lager du med «Flere valg» eller +.</p>
         </div>
       )}
 
@@ -144,6 +145,111 @@ export default function Oppgaver({ email }) {
   );
 }
 
+// ---------- Rask registrering: Oppgave · Tildelt til · Frist, rett i listen ----------
+function fristValg() {
+  const idag = fraIso(iDag());
+  const lordag = leggTilDager(idag, (6 - idag.getDay() + 7) % 7 || 7);
+  const sondag = leggTilDager(idag, (7 - idag.getDay()) % 7 || 7);
+  return [
+    ['', 'Ingen frist'], [isoDato(idag), 'I dag'], [isoDato(leggTilDager(idag, 1)), 'I morgen'],
+    [isoDato(lordag), 'Lørdag'], [isoDato(sondag), 'Søndag'], [isoDato(leggTilDager(idag, 7)), 'Om en uke'],
+  ].filter(([d], i, l) => l.findIndex(([x]) => x === d) === i); // i morgen kan være lørdag
+}
+const HUSK = 'braryd-hurtigoppgave';
+
+function HurtigOppgave({ medlemmer, meg, filter, onFlereValg }) {
+  const husket = (() => { try { return JSON.parse(localStorage.getItem(HUSK) || '{}'); } catch { return {}; } })();
+  const [tittel, setTittel] = useState('');
+  const [hvem, setHvem] = useState(husket.hvem ?? '');
+  const [frist, setFrist] = useState('');
+  const [egenDato, setEgenDato] = useState(false);
+  const [jobber, setJobber] = useState(false);
+  const felt = useRef(null);
+  const datoFelt = useRef(null);
+  const valg = fristValg();
+  const personer = medlemmer.map((m) => ({ e: m.email.toLowerCase(), navn: m.navn }));
+
+  // Filteret på en person: foreslå den personen
+  useEffect(() => {
+    if (filter === 'mine') setHvem(meg);
+    else if (filter === 'ingen') setHvem('');
+    else if (filter !== 'alle' && personer.some((p) => p.e === filter)) setHvem(filter);
+  }, [filter]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const utkast = () => ({ tittel: tittel.trim(), tildelte: hvem ? [hvem] : [], frist });
+
+  async function leggTil(e) {
+    e?.preventDefault();
+    if (!tittel.trim()) { felt.current?.focus(); return; }
+    setJobber(true);
+    try {
+      const lagret = await lagreOppgave({ ...utkast(), gjentakelse: 'ingen', varsel: true, varsel_tid: '07:00' });
+      try { localStorage.setItem(HUSK, JSON.stringify({ hvem })); } catch { /* ok */ }
+      setTittel('');
+      felt.current?.focus();
+      if (hvem && hvem !== meg) {
+        const svar = await callFunction('oppgave-tildelt', { id: lagret.id, nye: [hvem] }).catch(() => null);
+        toast(svar?.sendt ? `Lagt til – ${navnFor(medlemmer, hvem)} har fått varsel` : 'Lagt til');
+      } else toast('Lagt til');
+    } catch (err) { toast(err.message); } finally { setJobber(false); }
+  }
+
+  function velgFrist(v) {
+    if (v === 'velg') {
+      setEgenDato(true);
+      setTimeout(() => { try { datoFelt.current?.showPicker?.(); } catch { datoFelt.current?.focus(); } }, 0);
+      return;
+    }
+    setFrist(v);
+  }
+  const fristIListen = valg.some(([d]) => d === frist);
+
+  return (
+    <form className="card hurtig-oppgave" onSubmit={leggTil}>
+      <div className="hurtig-rad">
+        <div className="hurtig-topp">
+        <label className="hurtig-tittel">
+          <span className="sr-only">Oppgave</span>
+          <input ref={felt} value={tittel} onChange={(e) => setTittel(e.target.value)} placeholder="Ny oppgave …"
+            enterKeyHint="done" autoComplete="off" />
+        </label>
+        <button type="submit" className="btn btn-primary hurtig-legg" disabled={jobber} aria-label="Legg til oppgave">
+          <Icon name="plus" size={20} />
+        </button>
+        </div>
+        <label className="hurtig-hvem">
+          <span className="hurtig-etikett">Tildelt til</span>
+          <select value={hvem} onChange={(e) => (e.target.value === 'flere' ? onFlereValg({ ...utkast(), tildelte: hvem ? [hvem] : [] }) : setHvem(e.target.value))}>
+            <option value="">Hvem som helst</option>
+            {personer.map((p) => <option key={p.e} value={p.e}>{p.e === meg ? `${p.navn} (meg)` : p.navn}</option>)}
+            <option value="flere">Flere personer …</option>
+          </select>
+        </label>
+        <label className="hurtig-frist">
+          <span className="hurtig-etikett">Frist</span>
+          {egenDato ? (
+            <span className="hurtig-dato">
+              <input ref={datoFelt} type="date" value={frist} min={iDag()} onChange={(e) => setFrist(e.target.value)} />
+              <button type="button" className="hurtig-dato-av" aria-label="Velg fra listen" onClick={() => { setEgenDato(false); if (!valg.some(([d]) => d === frist)) setFrist(''); }}>
+                <Icon name="close" size={14} />
+              </button>
+            </span>
+          ) : (
+            <select value={fristIListen ? frist : 'egen'} onChange={(e) => velgFrist(e.target.value)}>
+              {valg.map(([d, navn]) => <option key={navn} value={d}>{navn}</option>)}
+              {!fristIListen && <option value="egen">{fristTekst(frist)}</option>}
+              <option value="velg">Velg dato …</option>
+            </select>
+          )}
+        </label>
+      </div>
+      <button type="button" className="lenkeknapp hurtig-flere" onClick={() => onFlereValg(utkast())}>
+        Flere valg (gjentakelse, påminnelse, notat)
+      </button>
+    </form>
+  );
+}
+
 function OppgaveRad({ o, medlemmer, idag, kanKrysse = true, onFullfor, onApne }) {
   const over = o.frist && o.frist < idag;
   const personer = tildelteFor(o);
@@ -153,12 +259,12 @@ function OppgaveRad({ o, medlemmer, idag, kanKrysse = true, onFullfor, onApne })
       <button type="button" className="vare-tekst" onClick={onApne}>
         <span className="vare-navn">{o.tittel}</span>
         <span className="oppgave-info">
-          {o.frist && <span className={over ? 'frist frist-over' : o.frist === idag ? 'frist frist-idag' : 'frist'}>{fristTekst(o.frist)}</span>}
           {o.pauset && <span className="frist">⏸ pause{o.pauset_til ? ` til ${kortDato(o.pauset_til)}` : ''}</span>}
           {o.gjentakelse !== 'ingen' && <span className="muted liten"><Icon name="refresh" size={12} /> {gjentakTekst(o)}</span>}
           {o.varsel === false && !o.pauset && <span className="muted liten" title="Ingen push-påminnelse"><Icon name="bellOff" size={12} /></span>}
         </span>
       </button>
+      <span className={`oppgave-frist ${over ? 'frist-over' : o.frist === idag ? 'frist-idag' : ''}`}>{o.frist ? fristTekst(o.frist) : ''}</span>
       {personer.length ? (
         <span className="hvem-stabel" title={personer.map((e) => navnFor(medlemmer, e)).join(', ')}>
           {personer.slice(0, 3).map((e) => (

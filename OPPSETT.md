@@ -247,3 +247,13 @@ Kjør **`supabase/oppskriftsbilder.sql`** i SQL Editor (New query → lim inn �
 - Bildene gjøres mindre før de lastes opp (maks 2000 px), så de tar lite plass. Gratisplanen i Supabase har 1 GB lagring – det holder til flere tusen bilder.
 - Bildene vises i ukeplanen når du trykker på dagen. Trykk på et bilde for å se det stort; sveip eller bruk pilene for neste.
 - Bare familien kan se bildene, og bare de som kan endre middager kan legge til eller fjerne dem.
+
+---
+
+## Oppgaver: rask registrering
+
+Øverst under **Oppgaver** er det en egen rad: skriv oppgaven, velg **Tildelt til** og **Frist**, og trykk + eller Enter. Oppgaven legges rett i listen, feltet tømmes og er klart for neste. Personen du valgte, huskes til neste gang, og den som får oppgaven, får varsel. Fristen står i en egen kolonne til høyre i listen.
+
+- «Flere personer …» i Tildelt til, eller «Flere valg» under raden, åpner det vanlige skjemaet med det du har skrevet – der setter du gjentakelse, ukedager, påminnelse og notat. +-knappen øverst virker som før.
+- Oppgaver lagt inn raskt får push-påminnelse kl. 07 på fristdagen (som standard i skjemaet).
+- Ingen SQL eller ny funksjon trengs.

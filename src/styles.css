@@ -98,13 +98,13 @@ img { max-width: 100%; }
 /* ---------- Skjema ---------- */
 .stack { display: flex; flex-direction: column; gap: 14px; }
 .field { display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; }
-.field input, .field textarea, .field select, .inputrad > input, .leggtil input, .sokefelt input {
+.field input, .field textarea, .field select, .inputrad > input, .leggtil input, .sokefelt input, .hurtig-rad input, .hurtig-rad select {
   font: inherit; font-weight: 400; font-size: 16px; color: var(--ink);
   border: 1px solid var(--border); border-radius: 12px; background: #fff;
   padding: 11px 12px; width: 100%; min-width: 0;
 }
 .field textarea { resize: vertical; line-height: 1.45; }
-.field input:focus, .field textarea:focus, .field select:focus, .leggtil input:focus, .inputrad > input:focus { outline: 2px solid var(--pine); outline-offset: -1px; border-color: var(--pine); }
+.field input:focus, .field textarea:focus, .field select:focus, .leggtil input:focus, .inputrad > input:focus, .hurtig-rad input:focus, .hurtig-rad select:focus { outline: 2px solid var(--pine); outline-offset: -1px; border-color: var(--pine); }
 .field.smal { width: 96px; flex-shrink: 0; }
 .inputrad { display: flex; gap: 8px; align-items: center; }
 .inputrad .field { margin: 0; }
@@ -241,7 +241,7 @@ img { max-width: 100%; }
 .veiledning { font-size: 14px; display: flex; flex-direction: column; gap: 6px; }
 .veiledning ol, .veiledning ul { padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
 .veiledning code { background: var(--sunk); padding: 1px 5px; border-radius: 5px; font-size: 13px; }
-.field select { appearance: none; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%236A716B' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 14px center; }
+.field select, .hurtig-rad select { appearance: none; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%236A716B' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 14px center; }
 
 /* ---------- Innlogging ---------- */
 .login { padding-top: calc(48px + env(safe-area-inset-top)); }
@@ -599,3 +599,23 @@ body.skjerm-modus.vis-peker .s-klikk { cursor: pointer; }
 .bildevisning-pil { position: absolute; top: 50%; transform: translateY(-50%); width: 48px; height: 48px; border-radius: 50%; border: 0; background: rgba(20,26,22,.62); box-shadow: 0 0 0 1.5px rgba(255,255,255,.35); color: #fff; display: flex; align-items: center; justify-content: center; cursor: pointer; }
 .bildevisning-pil.venstre { left: 10px; }
 .bildevisning-pil.hoyre { right: 10px; }
+
+/* ---------- Oppgaver: rask registrering (Oppgave · Tildelt til · Frist) ---------- */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.hurtig-oppgave { padding: 12px; margin-bottom: 14px; display: flex; flex-direction: column; gap: 6px; }
+.hurtig-rad { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: end; }
+.hurtig-topp { grid-column: 1 / -1; display: flex; gap: 8px; }
+.hurtig-tittel { flex: 1; }
+.hurtig-legg { flex: 0 0 48px; height: 48px; width: 48px; padding: 0; border-radius: 14px; }
+.hurtig-rad label { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.hurtig-rad input, .hurtig-rad select { width: 100%; min-width: 0; height: 44px; padding-top: 0; padding-bottom: 0; }
+.hurtig-rad select { padding-left: 10px; padding-right: 28px; font-size: 15px; text-overflow: ellipsis; background-position: right 10px center; }
+.hurtig-tittel input { height: 48px; font-size: 17px; }
+.hurtig-etikett { font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); padding-left: 4px; }
+.hurtig-dato { position: relative; display: block; }
+.hurtig-dato input { padding-right: 34px; }
+.hurtig-dato-av { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 26px; height: 26px; border-radius: 50%; border: 0; background: var(--sunk); color: var(--ink); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.hurtig-flere { align-self: flex-start; font-size: 13px; padding: 2px 4px; color: var(--muted); font-weight: 600; }
+.oppgave-frist { flex-shrink: 0; max-width: 92px; text-align: right; font-size: 12.5px; font-weight: 600; color: var(--muted); margin-right: 8px; line-height: 1.2; }
+.oppgave-frist.frist-idag { color: var(--pine); }
+.oppgave-frist.frist-over { color: var(--danger); }
