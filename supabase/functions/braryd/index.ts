@@ -632,6 +632,47 @@ async function hentRss(id: string) {
   if (!ut.length) throw new Error(`${kilde}: fant ingen saker i feeden`);
   return ut;
 }
+// ---------- Hele nyhetssaken i lesevisning på skjermen (bare nrk.no) ----------
+// Skjermen kan ikke åpne nettsider (ingen tilbakeknapp), så teksten hentes her og vises i en popup.
+const entitet = (s: string) => s.replace(/&nbsp;/g, " ").replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+  .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)));
+const ren = (s: string) => entitet(rensTekst(s)).replace(/\s+/g, " ").trim();
+function lesArtikkel(html: string) {
+  const meta = (navn: string) => entitet(html.match(new RegExp(`<meta[^>]+(?:property|name)="${navn}"[^>]+content="([^"]*)"`, "i"))?.[1] || "");
+  // Bare selve saken: mellom <article> og </article> når den finnes; uten skript, stil, figurtekst og faktabokser
+  let del = html.match(/<article\b[\s\S]*<\/article>/i)?.[0] || html.match(/<main\b[\s\S]*<\/main>/i)?.[0] || html;
+  del = del.replace(/<(script|style|noscript|figure|figcaption|aside|nav|footer|button|form)\b[\s\S]*?<\/\1>/gi, "");
+  const blokker: { type: string; tekst: string }[] = [];
+  for (const m of del.matchAll(/<(h2|h3|p)\b[^>]*>([\s\S]*?)<\/\1>/gi)) {
+    const tekst = ren(m[2]);
+    if (!tekst || tekst.length < 2) continue;
+    if (/^(publisert|oppdatert|del |les også|foto:|følg |tips oss)/i.test(tekst)) continue;
+    blokker.push({ type: m[1].toLowerCase() === "p" ? "p" : "h", tekst });
+    if (blokker.length >= 80) break;
+  }
+  const tittel = meta("og:title") || ren(html.match(/<title>([\s\S]*?)<\/title>/i)?.[1] || "");
+  const ingress = meta("og:description") || meta("description");
+  // Ingressen står ofte også som første avsnitt
+  if (blokker[0]?.tekst === ingress) blokker.shift();
+  return { tittel, ingress, bilde: meta("og:image"), blokker };
+}
+async function artikkel(url: string) {
+  const u = new URL(url);
+  if (u.protocol !== "https:" || !(u.hostname === "nrk.no" || u.hostname.endsWith(".nrk.no"))) throw new Error("Bare saker fra nrk.no kan vises her");
+  const nokkel = `skjerm:artikkel:${u.origin}${u.pathname}`;
+  const { data: rad } = await admin.from("pris_cache").select("data, hentet").eq("sok", nokkel).maybeSingle();
+  if (rad && Date.now() - Date.parse(rad.hentet) < 6 * 3600_000) return rad.data;
+  const res = await fetch(u.toString(), {
+    headers: { "User-Agent": "BraRyd-familieplanlegger/1.0 github.com/Jurgmaister/braryd-family", "Accept": "text/html" },
+    redirect: "follow",
+  });
+  if (res.status === 429) throw new Error("NRK ber oss vente litt – prøv igjen om noen minutter");
+  if (!res.ok) throw new Error(`NRK svarte ${res.status}`);
+  const data = { ...lesArtikkel(await res.text()), url: u.toString() };
+  await admin.from("pris_cache").upsert({ sok: nokkel, data, hentet: new Date().toISOString() });
+  return data;
+}
+
 // Nyhetene lagres i databasen (pris_cache, nøkkel «skjerm:rss:…») så alle skjermer og alle oppstarter av
 // funksjonen deler dem. NRK spørres høyst hvert 15. minutt per kilde, og etter «for mange forespørsler» (429)
 // venter vi minst 20 minutter. Så lenge vi har noe fra før, vises det i mellomtiden.
@@ -1037,6 +1078,9 @@ Deno.serve(async (req) => {
         av("nyheter") ? { saker: [], feil: [] } : nyheter(kilder).catch((e) => ({ saker: [], feil: [String(e?.message || e)] })),
       ]);
       return json({ buss, vaer, nyheter: nytt.saker, nyhetsfeil: nytt.feil, hentet: new Date().toISOString() });
+    }
+    if (action === "artikkel") {
+      try { return json(await artikkel(String(p("url") || ""))); } catch (e: any) { return json({ error: String(e?.message || e) }, 400); }
     }
     if (action === "butikker-naer") {
       const lat = Number(body.lat), lng = Number(body.lng), km = Math.min(50, Math.max(0, Number(body.km) || 0));

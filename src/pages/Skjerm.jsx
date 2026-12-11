@@ -678,6 +678,50 @@ function nyhetstid(tid) {
   return new Date(ms).toLocaleDateString('nb-NO', { day: 'numeric', month: 'short' });
 }
 
+// Hele saken hentes som tekst via funksjonen og vises her – skjermen åpner aldri nettsiden selv
+// (på en TV eller et nettbrett i kioskmodus finnes det ingen tilbakeknapp).
+const artikler = new Map();
+function NyhetSak({ sak }) {
+  const [full, setFull] = useState(() => artikler.get(sak.lenke) || null);
+  const [feil, setFeil] = useState('');
+  const [qr, setQr] = useState('');
+  useEffect(() => {
+    if (!sak.lenke || artikler.has(sak.lenke)) return undefined;
+    let aktiv = true;
+    callFunction('artikkel', { url: sak.lenke })
+      .then((d) => { if (d?.error) throw new Error(d.error); artikler.set(sak.lenke, d); if (aktiv) setFull(d); })
+      .catch((e) => aktiv && setFeil(e.message || 'Fikk ikke hentet saken'));
+    return () => { aktiv = false; };
+  }, [sak.lenke]);
+  useEffect(() => {
+    if (!sak.lenke) return undefined;
+    let aktiv = true;
+    import('qrcode').then((m) => m.default.toDataURL(sak.lenke, { margin: 1, width: 300, color: { dark: '#1F2A24', light: '#F6F1E9' } }))
+      .then((u) => aktiv && setQr(u)).catch(() => {});
+    return () => { aktiv = false; };
+  }, [sak.lenke]);
+  const blokker = full?.blokker || [];
+  return (
+    <article className="s-pn-sak">
+      {(full?.bilde || sak.bilde) && <img src={full?.bilde || sak.bilde} alt="" />}
+      <span className="s-pn-meta">{sak.kilde} · {nyhetstid(sak.tid)}</span>
+      <h3>{sak.tittel}</h3>
+      {(full?.ingress || sak.ingress) && <p className="s-pn-ingress">{full?.ingress || sak.ingress}</p>}
+      {!full && !feil && sak.lenke && <p className="s-tom">Henter hele saken …</p>}
+      {blokker.map((b, i) => (b.type === 'h' ? <h4 key={i}>{b.tekst}</h4> : <p key={i}>{b.tekst}</p>))}
+      {(feil || (full && !blokker.length)) && (
+        <p className="s-tom">{feil ? `Fikk ikke hentet hele saken (${feil}).` : 'Resten av saken kan bare leses på nrk.no.'} Skann koden for å lese den på mobilen.</p>
+      )}
+      {qr && (
+        <div className="s-pn-qr">
+          <img src={qr} alt="QR-kode til saken" />
+          <span><b>Les på mobilen</b>Skann koden med kameraet for å åpne saken på nrk.no.</span>
+        </div>
+      )}
+    </article>
+  );
+}
+
 function NyhetPopup({ nyheter, valgt, onVelg, onClose }) {
   const sak = nyheter.find((n) => n.tittel === valgt) || nyheter[0];
   return (
@@ -691,15 +735,7 @@ function NyhetPopup({ nyheter, valgt, onVelg, onClose }) {
             </li>
           ))}
         </ul>
-        {sak ? (
-          <article className="s-pn-sak">
-            {sak.bilde && <img src={sak.bilde} alt="" />}
-            <span className="s-pn-meta">{sak.kilde} · {nyhetstid(sak.tid)}</span>
-            <h3>{sak.tittel}</h3>
-            {sak.ingress && <p>{sak.ingress}</p>}
-            {sak.lenke && <a className="s-pn-lenke" href={sak.lenke} target="_blank" rel="noreferrer">Les hele saken på nrk.no <Icon name="external" size={22} /></a>}
-          </article>
-        ) : <p className="s-tom">Ingen nyheter å vise</p>}
+        {sak ? <NyhetSak key={sak.lenke || sak.tittel} sak={sak} /> : <p className="s-tom">Ingen nyheter å vise</p>}
       </div>
     </Popup>
   );

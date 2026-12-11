@@ -271,3 +271,11 @@ Skjermen viser nå bare det som gjelder i dag: **kalenderen i dag** (og kort om 
 **Kryss av på skjermen:** trykk på ringen foran en oppgave – både på skjermen og i detaljvisningen. «Angre» vises i 8 sekunder. Samme regler som i appen: innloggingen på skjermen kan krysse av alle oppgaver hvis den har tilgang til Oppgaver (Admin), ellers bare sine egne. Den som er logget inn på skjermen, står som den som gjorde oppgaven.
 
 Værsymbolene er nå MET Norges egne (de samme som på yr.no, MIT-lisens, ligger i `public/vaer`), og ikonene på kortene er tegnet i appen – emoji ble vist som tomme firkanter på TV-er uten emoji-skrift. «Oppgaver i dag» kan skrus av og på under Innstillinger → Infoskjerm. Ingen SQL eller ny funksjon trengs.
+
+---
+
+## Infoskjerm: hele nyhetssaken i popupen
+
+Skjermen åpner ikke lenger nettsider (på TV eller nettbrett i fullskjerm finnes det ingen tilbakeknapp). Når du trykker på en nyhet, hentes hele saken fra nrk.no som tekst og vises i popupen. Nederst står en QR-kode – skann den for å lese saken på mobilen. Får vi ikke hentet saken (f.eks. hvis NRK ber oss vente), vises ingressen og QR-koden.
+
+Krever at funksjonen oppdateres (**Edge Functions → braryd → Code**, lim inn `supabase/functions/braryd/index.ts`, **Deploy**). Sakene mellomlagres i 6 timer, og bare lenker til nrk.no hentes.
