@@ -169,17 +169,18 @@ export const NYHETSKILDER = [
 ];
 export const SKJERMDELER = [
   { id: 'vaer_topp', navn: 'Vær nå og neste dager', info: 'Øverst ved klokken' },
-  { id: 'kalender', navn: 'Kalender' },
-  { id: 'middager', navn: 'Middager denne uken' },
+  { id: 'kalender', navn: 'Kalender i dag' },
+  { id: 'middager', navn: 'Middag i dag' },
+  { id: 'oppgaver', navn: 'Oppgaver i dag' },
   { id: 'buss', navn: 'Bussavganger' },
   { id: 'vaer_timer', navn: 'Vær time for time' },
   { id: 'nyheter', navn: 'Nyheter' },
 ];
 export const SKJERM_STANDARD = {
-  vis: { vaer_topp: true, kalender: true, middager: true, buss: true, vaer_timer: true, nyheter: true },
+  vis: { vaer_topp: true, kalender: true, middager: true, oppgaver: true, buss: true, vaer_timer: true, nyheter: true },
   stopp: HOLDEPLASSER[0].id,
   busser: 3,
-  kal_dager: 7,
+  kal_dager: 14,
   kilder: ['nrk', 'vestland'],
 };
 // Lagrede valg slått sammen med standard (nye valg får standardverdi)

@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { callFunction } from '../supabase.js';
-import { useHendelser, useMedlemmer, useMiddager, hentPlan, navnFor, fargeFor, eiereFor, useInnstillingerLive, skjermValg } from '../data.js';
+import {
+  useHendelser, useMedlemmer, useMiddager, useOppgaver, hentPlan, navnFor, fargeFor, eiereFor, tildelteFor,
+  useInnstillingerLive, skjermValg,
+} from '../data.js';
+import Icon from '../components/Icon.jsx';
 import { utvid } from './Kalender.jsx';
 import { UKEDAGER, MND, isoDato, iDag, fraIso, mandagI, leggTilDager, klokke } from '../util.js';
 
@@ -10,7 +14,7 @@ import { UKEDAGER, MND, isoDato, iDag, fraIso, mandagI, leggTilDager, klokke } f
 const W = 1920; const H = 1080;
 const STED = { lat: 60.3442, lon: 5.186 }; // Vatnaneset 5
 // Bredden på kolonnene (andel) – kolonner som er skrudd av gir plass til de andre
-const BREDDE = { kalender: 660, middager: 460, hoyre: 664 };
+const BREDDE = { idag: 560, oppgaver: 560, hoyre: 664 };
 
 function useAdresse() {
   const q = new URLSearchParams(window.location.hash.split('?')[1] || '');
@@ -33,21 +37,11 @@ function useNaa(ms = 1000) {
   return naa;
 }
 
-// MET-symboler → emoji (symbolkodene er de samme som på yr.no)
+// Værsymbolene til MET Norge (de samme som på yr.no, MIT-lisens) – ligger i public/vaer.
+// Bilder i stedet for emoji, fordi mange TV-er og nettbrett mangler emoji-skrift.
 function vaerIkon(kode = '') {
-  const natt = kode.endsWith('_night');
-  const k = kode.replace(/_(day|night|polartwilight)$/, '');
-  if (k.includes('thunder')) return '⛈️';
-  if (k.includes('snow')) return '❄️';
-  if (k.includes('sleet')) return '🌨️';
-  if (k.includes('showers')) return '🌦️';
-  if (k.includes('rain')) return '🌧️';
-  if (k === 'fog') return '🌫️';
-  if (k === 'cloudy') return '☁️';
-  if (k === 'partlycloudy') return natt ? '☁️' : '⛅';
-  if (k === 'fair') return natt ? '🌙' : '🌤️';
-  if (k === 'clearsky') return natt ? '🌙' : '☀️';
-  return '🌡️';
+  if (!kode) return null;
+  return <img className="s-ikon-vaer" src={`${import.meta.env.BASE_URL}vaer/${kode}.svg`} alt={vaerTekst(kode)} draggable="false" />;
 }
 const VAERTEKST = {
   clearsky: 'Klarvær', fair: 'Lettskyet', partlycloudy: 'Delvis skyet', cloudy: 'Skyet', fog: 'Tåke',
@@ -82,7 +76,8 @@ export default function Skjerm() {
   const [plan, setPlan] = useState({});
   const [ekstern, setEkstern] = useState(null);
   const [nyhetNr, setNyhetNr] = useState(0);
-  const [popup, setPopup] = useState(null); // { type: 'vaer' } eller { type: 'nyhet', tittel }
+  const [popup, setPopup] = useState(null); // { type: 'vaer' | 'kalender' | 'middag' | 'oppgaver' } eller { type: 'nyhet', tittel }
+  const { rader: oppgaver } = useOppgaver();
 
   // Skjul musepeker og hold skjermen våken der nettleseren tillater det
   useEffect(() => {
@@ -127,8 +122,10 @@ export default function Skjerm() {
   const idag = iDag();
   const mandag = mandagI(new Date());
   const ukedager = Array.from({ length: 7 }, (_, i) => isoDato(leggTilDager(mandag, i)));
+  const nesteUke = Array.from({ length: 7 }, (_, i) => isoDato(leggTilDager(mandag, i + 7)));
+  const imorgen = isoDato(leggTilDager(fraIso(idag), 1));
   useEffect(() => {
-    const hent = () => hentPlan(ukedager[0], ukedager[6]).then((r) => setPlan(Object.fromEntries(r.map((x) => [x.dato, x])))).catch(() => {});
+    const hent = () => hentPlan(ukedager[0], nesteUke[6]).then((r) => setPlan(Object.fromEntries(r.map((x) => [x.dato, x])))).catch(() => {});
     hent();
     const t = setInterval(hent, 300000);
     return () => clearInterval(t);
@@ -143,8 +140,9 @@ export default function Skjerm() {
   }, [nyheter.length]);
 
   const byId = useMemo(() => new Map((middager || []).map((m) => [m.id, m])), [middager]);
+  const middagFor = (d) => { const p = plan[d]; return { navn: p?.middag_id ? byId.get(p.middag_id)?.navn : p?.tekst, notat: p?.notat }; };
   const kalenderDager = useMemo(() => {
-    const antall = Math.max(2, Number(valg.kal_dager) || 7);
+    const antall = Math.max(2, Number(valg.kal_dager) || 14);
     const til = isoDato(leggTilDager(fraIso(idag), antall - 1));
     const alle = utvid(hendelser || [], idag, til);
     return Array.from({ length: antall }, (_, i) => {
@@ -152,12 +150,30 @@ export default function Skjerm() {
       return { dato: d, liste: alle.filter((h) => h.forekomst === d) };
     }).filter((d, i) => i < 2 || d.liste.length); // i dag og i morgen alltid, ellers bare dager med noe
   }, [hendelser, idag, valg.kal_dager]);
+  const iDagHendelser = kalenderDager[0]?.liste || [];
+  const iMorgenHendelser = kalenderDager[1]?.liste || [];
+
+  // Oppgaver: åpne og ikke på pause, gruppert som i appen
+  const oppgaveGrupper = useMemo(() => {
+    const ukeslutt = isoDato(leggTilDager(fraIso(idag), 7 - ((fraIso(idag).getDay() + 6) % 7) - 1));
+    const g = { over: [], idag: [], uke: [], senere: [], uten: [] };
+    for (const o of oppgaver || []) {
+      if (o.ferdig || o.pauset) continue;
+      if (!o.frist) g.uten.push(o);
+      else if (o.frist < idag) g.over.push(o);
+      else if (o.frist === idag) g.idag.push(o);
+      else if (o.frist <= ukeslutt) g.uke.push(o);
+      else g.senere.push(o);
+    }
+    return g;
+  }, [oppgaver, idag]);
 
   const vaer = ekstern?.vaer;
   const buss = ekstern?.buss;
   const antallBusser = Math.min(5, Math.max(1, Number(valg.busser) || 3));
   const hoyre = vis.buss || vis.vaer_timer;
-  const kolonner = [vis.kalender && BREDDE.kalender, vis.middager && BREDDE.middager, hoyre && BREDDE.hoyre]
+  const visIdag = vis.kalender || vis.middager;
+  const kolonner = [visIdag && BREDDE.idag, vis.oppgaver && BREDDE.oppgaver, hoyre && BREDDE.hoyre]
     .filter(Boolean).map((b) => `${b}fr`).join(' ');
   const synligeNyheter = nyheter.length ? [0, 1, 2].map((i) => nyheter[(nyhetNr + i) % nyheter.length]).filter(Boolean) : [];
   const dagNavn = (d) => (d === idag ? 'I dag' : d === isoDato(leggTilDager(fraIso(idag), 1)) ? 'I morgen' : UKEDAGER[fraIso(d).getDay()][0].toUpperCase() + UKEDAGER[fraIso(d).getDay()].slice(1));
@@ -199,60 +215,75 @@ export default function Skjerm() {
 
         {kolonner && (
         <div className="s-grid" style={{ gridTemplateColumns: kolonner }}>
-          {/* Kalender */}
-          {vis.kalender && (
-          <section className="s-kort s-kalender">
-            <h2 className="s-tittel">📅 Kalender</h2>
-            <div className="s-kal-liste">
-              {kalenderDager.map(({ dato, liste }) => (
-                <div key={dato} className="s-kal-dag">
-                  <div className={dato === idag ? 's-kal-dagnavn s-idag' : 's-kal-dagnavn'}>
-                    {dagNavn(dato)} <span>{fraIso(dato).getDate()}. {MND[fraIso(dato).getMonth()]}</span>
-                  </div>
-                  {!liste.length && <div className="s-tom">Ingenting i kalenderen</div>}
-                  {liste.slice(0, 5).map((h) => {
-                    const personer = eiereFor(h);
-                    const alder = h.type === 'bursdag' && h.fodselsar ? fraIso(dato).getFullYear() - h.fodselsar : null;
-                    return (
-                      <div key={`${h.id}${dato}`} className="s-hendelse">
-                        <span className="s-hendelse-tid">{h.tid ? klokke(h.tid) : 'Hele dagen'}</span>
-                        <span className="s-hendelse-tekst">
-                          {h.type === 'bursdag' ? `🎂 ${h.tittel} har bursdag${alder ? ` (${alder})` : ''}` : h.tittel}
-                          {h.sted && <span className="s-sted"> · {h.sted}</span>}
-                        </span>
-                        <span className="s-personer">
-                          {(personer.length ? personer : [null]).slice(0, 4).map((e) => (
-                            <span key={e || 'familie'} className="s-person" style={{ background: fargeFor(medlemmer, e) }}>
-                              {e ? navnFor(medlemmer, e).slice(0, 1) : '♥'}
-                            </span>
-                          ))}
-                        </span>
-                      </div>
-                    );
-                  })}
-                  {liste.length > 5 && <div className="s-tom">+ {liste.length - 5} til</div>}
+          {/* I dag: kalender og middag */}
+          {visIdag && (
+          <div className="s-kolonne">
+            {vis.kalender && (
+            <section className="s-kort s-kalender s-klikk" role="button" onClick={() => setPopup({ type: 'kalender' })}>
+              <h2 className="s-tittel"><Icon name="calendar" size={30} /> Kalender i dag <Icon name="chevronR" size={26} className="s-mer" /></h2>
+              <div className="s-kal-liste">
+                {!iDagHendelser.length && <div className="s-tom">Ingenting i kalenderen i dag</div>}
+                {iDagHendelser.slice(0, 4).map((h) => <Hendelse key={`${h.id}${idag}`} h={h} dato={idag} medlemmer={medlemmer} />)}
+                {iDagHendelser.length > 4 && <div className="s-tom">+ {iDagHendelser.length - 4} til</div>}
+                <div className="s-kal-imorgen">
+                  <div className="s-kal-dagnavn">I morgen</div>
+                  {!iMorgenHendelser.length && <div className="s-tom s-liten">Ingenting</div>}
+                  {iMorgenHendelser.slice(0, 2).map((h) => <Hendelse key={`${h.id}${imorgen}`} h={h} dato={imorgen} medlemmer={medlemmer} liten />)}
+                  {iMorgenHendelser.length > 2 && <div className="s-tom s-liten">+ {iMorgenHendelser.length - 2} til</div>}
                 </div>
-              ))}
-            </div>
-          </section>
+              </div>
+            </section>
+            )}
+            {vis.middager && (
+            <section className={`s-kort s-middag-idag s-klikk ${vis.kalender ? '' : 's-fyll'}`} role="button" onClick={() => setPopup({ type: 'middag' })}>
+              <h2 className="s-tittel"><Icon name="plate" size={30} /> Middag i dag <Icon name="chevronR" size={26} className="s-mer" /></h2>
+              <div className={middagFor(idag).navn ? 's-middag-stor' : 's-middag-stor s-tom'}>{middagFor(idag).navn || 'Ikke bestemt ennå'}</div>
+              {middagFor(idag).notat && <div className="s-middag-notat">{middagFor(idag).notat}</div>}
+              <div className="s-middag-imorgen"><span>I morgen</span> {middagFor(imorgen).navn || '–'}</div>
+            </section>
+            )}
+          </div>
           )}
 
-          {/* Middager */}
-          {vis.middager && (
-          <section className="s-kort s-middag">
-            <h2 className="s-tittel">🍽️ Middager denne uken</h2>
-            <ul className="s-middagsliste">
-              {ukedager.map((d) => {
-                const p = plan[d];
-                const navn = p?.middag_id ? byId.get(p.middag_id)?.navn : p?.tekst;
-                return (
-                  <li key={d} className={`${d === idag ? 's-idag-rad' : ''} ${d < idag ? 's-forbi' : ''}`}>
-                    <span className="s-middag-dag">{UKEDAGER[fraIso(d).getDay()].slice(0, 3)}</span>
-                    <span className={navn ? 's-middag-navn' : 's-middag-navn s-tom'}>{navn || '–'}</span>
-                  </li>
-                );
-              })}
-            </ul>
+          {/* Oppgaver */}
+          {vis.oppgaver && (
+          <section className="s-kort s-oppgaver s-klikk" role="button" onClick={() => setPopup({ type: 'oppgaver' })}>
+            <h2 className="s-tittel"><Icon name="tasks" size={30} /> Oppgaver i dag <Icon name="chevronR" size={26} className="s-mer" /></h2>
+            {(() => {
+              const liste = [...oppgaveGrupper.over, ...oppgaveGrupper.idag];
+              const plass = 7;
+              // Ledig plass fylles med de neste oppgavene med frist
+              const ledig = Math.max(0, plass - Math.min(liste.length, plass) - 1);
+              const kommende = ledig >= 2 ? [...oppgaveGrupper.uke, ...oppgaveGrupper.senere].slice(0, ledig) : [];
+              const vistUke = kommende.filter((o) => oppgaveGrupper.uke.includes(o)).length;
+              const vistSenere = kommende.length - vistUke;
+              const ellers = { uke: oppgaveGrupper.uke.length - vistUke, senere: oppgaveGrupper.senere.length - vistSenere, uten: oppgaveGrupper.uten.length };
+              return (
+                <>
+                  {!oppgaver && <div className="s-tom">Henter oppgaver …</div>}
+                  {oppgaver && !liste.length && <div className="s-tom">Ingen oppgaver med frist i dag</div>}
+                  <div className="s-oppg-liste">
+                    {liste.slice(0, plass).map((o) => <OppgaveLinje key={o.id} o={o} idag={idag} medlemmer={medlemmer} />)}
+                  </div>
+                  {liste.length > plass && <div className="s-tom">+ {liste.length - plass} til i dag</div>}
+                  {kommende.length > 0 && (
+                    <>
+                      <div className="s-kal-dagnavn s-oppg-under">Neste dager</div>
+                      <div className="s-oppg-liste s-dempet">
+                        {kommende.map((o) => <OppgaveLinje key={o.id} o={o} idag={idag} medlemmer={medlemmer} />)}
+                      </div>
+                    </>
+                  )}
+                  {(ellers.uke > 0 || ellers.senere > 0 || ellers.uten > 0) && (
+                    <div className="s-oppg-ellers">
+                      {ellers.uke > 0 && <span>{ellers.uke} {vistUke ? 'til ' : ''}resten av uken</span>}
+                      {ellers.senere > 0 && <span>{ellers.senere} {vistSenere ? 'til ' : ''}senere</span>}
+                      {ellers.uten > 0 && <span>{ellers.uten} uten frist</span>}
+                    </div>
+                  )}
+                </>
+              );
+            })()}
           </section>
           )}
 
@@ -261,7 +292,7 @@ export default function Skjerm() {
           <div className="s-hoyre">
             {vis.buss && (
             <section className={['s-kort s-buss', !vis.vaer_timer && 's-fyll', vis.vaer_timer && antallBusser >= 4 && 's-tett'].filter(Boolean).join(' ')}>
-              <h2 className="s-tittel">🚌 Buss fra {buss?.navn || 'Myren'}</h2>
+              <h2 className="s-tittel"><Icon name="bus" size={30} /> Buss fra {buss?.navn || 'Myren'}</h2>
               {buss?.feil && <div className="s-tom">Fikk ikke hentet avganger</div>}
               {!buss && <div className="s-tom">Henter avganger …</div>}
               {buss?.retninger?.length === 0 && <div className="s-tom">Ingen avganger de neste timene</div>}
@@ -325,9 +356,62 @@ export default function Skjerm() {
         </footer>
         )}
 
+        {popup?.type === 'kalender' && <KalenderPopup dager={kalenderDager} antall={Math.max(2, Number(valg.kal_dager) || 14)} idag={idag} medlemmer={medlemmer} dagNavn={dagNavn} onClose={() => setPopup(null)} />}
+        {popup?.type === 'middag' && <MiddagPopup uker={[['Denne uken', ukedager], ['Neste uke', nesteUke]]} idag={idag} middagFor={middagFor} onClose={() => setPopup(null)} />}
+        {popup?.type === 'oppgaver' && <OppgavePopup grupper={oppgaveGrupper} idag={idag} medlemmer={medlemmer} onClose={() => setPopup(null)} />}
         {popup?.type === 'vaer' && <VaerPopup vaer={vaer} lat={params.lat} lon={params.lon} onClose={() => setPopup(null)} />}
         {popup?.type === 'nyhet' && <NyhetPopup nyheter={nyheter} valgt={popup.tittel} onVelg={(tittel) => setPopup({ type: 'nyhet', tittel })} onClose={() => setPopup(null)} />}
       </div>
+    </div>
+  );
+}
+
+// ---------- Linjer på skjermen ----------
+function Personer({ eposter, medlemmer, familie = true }) {
+  const liste = eposter.length ? eposter : familie ? [null] : [];
+  return (
+    <span className="s-personer">
+      {liste.slice(0, 4).map((e) => (
+        <span key={e || 'familie'} className="s-person" style={{ background: e ? fargeFor(medlemmer, e) : '#8A8F88' }} title={e ? navnFor(medlemmer, e) : 'Hele familien'}>
+          {e ? navnFor(medlemmer, e).slice(0, 1) : 'A'}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+function Hendelse({ h, dato, medlemmer, liten = false }) {
+  const alder = h.type === 'bursdag' && h.fodselsar ? fraIso(dato).getFullYear() - h.fodselsar : null;
+  return (
+    <div className={liten ? 's-hendelse s-liten' : 's-hendelse'}>
+      <span className="s-hendelse-tid">{h.type === 'bursdag' ? <Icon name="cake" size={liten ? 24 : 30} /> : h.tid ? klokke(h.tid) : 'Hele dagen'}</span>
+      <span className="s-hendelse-tekst">
+        {h.type === 'bursdag' ? `${h.tittel} har bursdag${alder ? ` (${alder})` : ''}` : h.tittel}
+        {h.sted && <span className="s-sted"> · {h.sted}</span>}
+      </span>
+      <Personer eposter={eiereFor(h)} medlemmer={medlemmer} familie={h.type !== 'bursdag'} />
+    </div>
+  );
+}
+
+function fristEtikett(frist, idag) {
+  if (!frist) return '';
+  const dager = Math.round((fraIso(frist) - fraIso(idag)) / 86400000);
+  if (dager < 0) return dager === -1 ? 'fra i går' : `${-dager} dager over`;
+  if (dager === 0) return 'i dag';
+  if (dager === 1) return 'i morgen';
+  if (dager < 7) return UKEDAGER[fraIso(frist).getDay()];
+  return `${fraIso(frist).getDate()}. ${MND[fraIso(frist).getMonth()]}`;
+}
+
+function OppgaveLinje({ o, idag, medlemmer }) {
+  const over = o.frist && o.frist < idag;
+  return (
+    <div className="s-oppgave">
+      <span className="s-hake" />
+      <span className="s-oppgave-tekst">{o.tittel}</span>
+      {o.frist && o.frist !== idag && <span className={over ? 's-oppg-frist s-over' : 's-oppg-frist'}>{fristEtikett(o.frist, idag)}</span>}
+      <Personer eposter={tildelteFor(o)} medlemmer={medlemmer} familie={false} />
     </div>
   );
 }
@@ -342,11 +426,86 @@ function Popup({ tittel, under, onClose, children }) {
             <h2>{tittel}</h2>
             {under && <p>{under}</p>}
           </div>
-          <button type="button" className="s-lukk" aria-label="Lukk" onClick={onClose}>✕</button>
+          <button type="button" className="s-lukk" aria-label="Lukk" onClick={onClose}><Icon name="close" size={40} /></button>
         </header>
         {children}
       </div>
     </div>
+  );
+}
+
+function KalenderPopup({ dager, antall, idag, medlemmer, dagNavn, onClose }) {
+  const synlige = dager.filter((d) => d.liste.length || d.dato === idag);
+  return (
+    <Popup tittel="Kalender" under={`De neste ${antall} dagene`} onClose={onClose}>
+      <div className="s-pk">
+        {synlige.map(({ dato, liste }) => (
+          <div key={dato} className="s-pk-dag">
+            <div className={dato === idag ? 's-kal-dagnavn s-idag' : 's-kal-dagnavn'}>
+              {dagNavn(dato)} <span>{fraIso(dato).getDate()}. {MND[fraIso(dato).getMonth()]}</span>
+            </div>
+            {!liste.length && <div className="s-tom">Ingenting i kalenderen</div>}
+            {liste.map((h) => <Hendelse key={`${h.id}${dato}`} h={h} dato={dato} medlemmer={medlemmer} />)}
+          </div>
+        ))}
+        {synlige.length <= 1 && <p className="s-tom">Ingen flere avtaler de neste {antall} dagene.</p>}
+      </div>
+    </Popup>
+  );
+}
+
+function MiddagPopup({ uker, idag, middagFor, onClose }) {
+  return (
+    <Popup tittel="Middager" under="Denne og neste uke" onClose={onClose}>
+      <div className="s-pm">
+        {uker.map(([navn, dager]) => (
+          <div key={navn}>
+            <h3 className="s-pv-h3">{navn}</h3>
+            <ul className="s-middagsliste">
+              {dager.map((d) => {
+                const m = middagFor(d);
+                return (
+                  <li key={d} className={`${d === idag ? 's-idag-rad' : ''} ${d < idag ? 's-forbi' : ''}`}>
+                    <span className="s-middag-dag">{UKEDAGER[fraIso(d).getDay()].slice(0, 3)} <small>{fraIso(d).getDate()}.</small></span>
+                    <span className={m.navn ? 's-middag-navn' : 's-middag-navn s-tom'}>
+                      {m.navn || '–'}
+                      {m.notat && <small className="s-pm-notat">{m.notat}</small>}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))}
+      </div>
+    </Popup>
+  );
+}
+
+function OppgavePopup({ grupper, idag, medlemmer, onClose }) {
+  const deler = [['Over fristen', grupper.over, 's-over'], ['I dag', grupper.idag], ['Resten av uken', grupper.uke], ['Senere', grupper.senere], ['Uten frist', grupper.uten]]
+    .filter(([, l]) => l.length);
+  const antall = deler.reduce((n, [, l]) => n + l.length, 0);
+  // To kolonner: gruppene i rekkefølge, venstre fylles til omtrent halvparten
+  const kolonner = [[], []];
+  let brukt = 0;
+  for (const d of deler) { (brukt < antall / 2 || !kolonner[0].length ? kolonner[0] : kolonner[1]).push(d); brukt += d[1].length + 1; }
+  return (
+    <Popup tittel="Oppgaver" under={`${antall} åpne · kryss av i appen`} onClose={onClose}>
+      <div className="s-po">
+        {!deler.length && <p className="s-tom">Ingen åpne oppgaver.</p>}
+        {kolonner.map((kol, i) => (
+          <div key={i} className="s-po-kolonne">
+            {kol.map(([navn, liste, klasse]) => (
+              <div key={navn} className="s-po-gruppe">
+                <h3 className={`s-pv-h3 ${klasse || ''}`}>{navn} ({liste.length})</h3>
+                {liste.map((o) => <OppgaveLinje key={o.id} o={o} idag={idag} medlemmer={medlemmer} />)}
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+    </Popup>
   );
 }
 
@@ -489,7 +648,7 @@ function NyhetPopup({ nyheter, valgt, onVelg, onClose }) {
             <span className="s-pn-meta">{sak.kilde} · {nyhetstid(sak.tid)}</span>
             <h3>{sak.tittel}</h3>
             {sak.ingress && <p>{sak.ingress}</p>}
-            {sak.lenke && <a className="s-pn-lenke" href={sak.lenke} target="_blank" rel="noreferrer">Les hele saken på nrk.no ↗</a>}
+            {sak.lenke && <a className="s-pn-lenke" href={sak.lenke} target="_blank" rel="noreferrer">Les hele saken på nrk.no <Icon name="external" size={22} /></a>}
           </article>
         ) : <p className="s-tom">Ingen nyheter å vise</p>}
       </div>

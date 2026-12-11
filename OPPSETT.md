@@ -257,3 +257,15 @@ Kjør **`supabase/oppskriftsbilder.sql`** i SQL Editor (New query → lim inn �
 - «Flere personer …» i Tildelt til, eller «Flere valg» under raden, åpner det vanlige skjemaet med det du har skrevet – der setter du gjentakelse, ukedager, påminnelse og notat. +-knappen øverst virker som før.
 - Oppgaver lagt inn raskt får push-påminnelse kl. 07 på fristdagen (som standard i skjemaet).
 - Ingen SQL eller ny funksjon trengs.
+
+---
+
+## Infoskjerm: «i dag»-visning
+
+Skjermen viser nå bare det som gjelder i dag: **kalenderen i dag** (og kort om i morgen), **middagen i dag** (og i morgen) og **oppgavene i dag** (over fristen og med frist i dag; ledig plass fylles med de neste). Trykk på et kort for detaljer:
+
+- **Kalender:** dagene fremover (7, 14 eller 30 dager – velges under Innstillinger → Infoskjerm).
+- **Middag:** denne og neste uke, med dagens notat.
+- **Oppgaver:** alle åpne oppgaver gruppert som i appen. Kryss av i appen.
+
+Værsymbolene er nå MET Norges egne (de samme som på yr.no, MIT-lisens, ligger i `public/vaer`), og ikonene på kortene er tegnet i appen – emoji ble vist som tomme firkanter på TV-er uten emoji-skrift. «Oppgaver i dag» kan skrus av og på under Innstillinger → Infoskjerm. Ingen SQL eller ny funksjon trengs.

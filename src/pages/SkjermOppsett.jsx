@@ -61,7 +61,7 @@ export default function SkjermOppsett() {
             <Bryter key={d.id} navn={d.navn} info={d.info} paa={!!valg.vis[d.id]} disabled={!klar} onClick={() => veksleDel(d.id)} />
           ))}
         </ul>
-        <p className="muted liten">Klokken og datoen vises alltid. Det du skrur av, gir plass til resten.</p>
+        <p className="muted liten">Klokken og datoen vises alltid. Det du skrur av, gir plass til resten. Trykk på kalender, middag, oppgaver, vær eller nyheter på skjermen for mer.</p>
       </section>
 
       {valg.vis.buss && (
@@ -96,10 +96,10 @@ export default function SkjermOppsett() {
       {valg.vis.kalender && (
         <section className="card stack">
           <h2 className="h2">Kalender</h2>
-          <div className="field">Dager fremover
-            <Segment verdier={[3, 7, 14]} tekst={(n) => `${n} dager`} valgt={valg.kal_dager} disabled={!klar} onChange={(n) => endre({ kal_dager: n })} />
+          <div className="field">Dager fremover når kalenderen åpnes
+            <Segment verdier={[7, 14, 30]} tekst={(n) => `${n} dager`} valgt={valg.kal_dager} disabled={!klar} onChange={(n) => endre({ kal_dager: n })} />
           </div>
-          <p className="muted liten">I dag og i morgen vises alltid. Andre dager vises bare når det står noe på dem.</p>
+          <p className="muted liten">På skjermen vises i dag og i morgen. Trykk på kalenderen for å se dagene fremover.</p>
         </section>
       )}
 
