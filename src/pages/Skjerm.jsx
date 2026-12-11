@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { callFunction } from '../supabase.js';
+import { supabase, callFunction } from '../supabase.js';
 import {
   useHendelser, useMedlemmer, useMiddager, useOppgaver, hentPlan, navnFor, fargeFor, eiereFor, tildelteFor,
-  useInnstillingerLive, skjermValg,
+  useInnstillingerLive, skjermValg, useRett, harOppgaven, hentMinEpost,
 } from '../data.js';
 import Icon from '../components/Icon.jsx';
 import { utvid } from './Kalender.jsx';
-import { UKEDAGER, MND, isoDato, iDag, fraIso, mandagI, leggTilDager, klokke } from '../util.js';
+import { UKEDAGER, MND, isoDato, iDag, fraIso, mandagI, leggTilDager, klokke, gjentakTekst } from '../util.js';
 
 // Skjermvisning for TV eller nettbrett: …/#/skjerm
 // Hva som vises velges under Innstillinger → Infoskjerm. Adressen kan overstyre holdeplass og sted for været:
@@ -77,7 +77,40 @@ export default function Skjerm() {
   const [ekstern, setEkstern] = useState(null);
   const [nyhetNr, setNyhetNr] = useState(0);
   const [popup, setPopup] = useState(null); // { type: 'vaer' | 'kalender' | 'middag' | 'oppgaver' } eller { type: 'nyhet', tittel }
-  const { rader: oppgaver } = useOppgaver();
+  const { rader: oppgaver, setRader: setOppgaver } = useOppgaver();
+  const kanOppgaver = useRett('oppgaver');
+  const [melding, setMelding] = useState(null); // { tekst, angre? }
+
+  // Kryss av oppgaver rett på skjermen (samme regler som i appen: alle oppgaver med tilgang, ellers bare egne)
+  const kanKrysse = (o) => kanOppgaver || harOppgaven(o, hentMinEpost());
+  async function fullfor(o) {
+    if (!kanKrysse(o)) {
+      setMelding({ tekst: 'Denne innloggingen kan bare krysse av sine egne oppgaver. Gi den tilgang til Oppgaver under Admin for å krysse av alle.' });
+      return false;
+    }
+    setOppgaver((l) => (l || []).map((x) => (x.id === o.id ? { ...x, ferdig: true, ferdig_tid: new Date().toISOString() } : x)));
+    const { error } = await supabase.rpc('fullfor_oppgave', { p_id: o.id });
+    if (error) {
+      setOppgaver((l) => (l || []).map((x) => (x.id === o.id ? o : x)));
+      setMelding({ tekst: `Kunne ikke krysse av: ${error.message}` });
+      return false;
+    }
+    setMelding({
+      tekst: o.gjentakelse && o.gjentakelse !== 'ingen' ? `«${o.tittel}» er gjort – kommer igjen ${gjentakTekst(o)}` : `«${o.tittel}» er gjort`,
+      angre: async () => {
+        setOppgaver((l) => (l || []).map((x) => (x.id === o.id ? o : x)));
+        setMelding(null);
+        const { error: feil } = await supabase.rpc('angre_oppgave', { p_id: o.id });
+        if (feil) setMelding({ tekst: `Kunne ikke angre: ${feil.message}` });
+      },
+    });
+    return true;
+  }
+  useEffect(() => {
+    if (!melding) return undefined;
+    const t = setTimeout(() => setMelding(null), melding.angre ? 8000 : 6000);
+    return () => clearTimeout(t);
+  }, [melding]);
 
   // Skjul musepeker og hold skjermen våken der nettleseren tillater det
   useEffect(() => {
@@ -263,14 +296,14 @@ export default function Skjerm() {
                   {!oppgaver && <div className="s-tom">Henter oppgaver …</div>}
                   {oppgaver && !liste.length && <div className="s-tom">Ingen oppgaver med frist i dag</div>}
                   <div className="s-oppg-liste">
-                    {liste.slice(0, plass).map((o) => <OppgaveLinje key={o.id} o={o} idag={idag} medlemmer={medlemmer} />)}
+                    {liste.slice(0, plass).map((o) => <OppgaveLinje key={o.id} o={o} idag={idag} medlemmer={medlemmer} onFullfor={fullfor} />)}
                   </div>
                   {liste.length > plass && <div className="s-tom">+ {liste.length - plass} til i dag</div>}
                   {kommende.length > 0 && (
                     <>
                       <div className="s-kal-dagnavn s-oppg-under">Neste dager</div>
                       <div className="s-oppg-liste s-dempet">
-                        {kommende.map((o) => <OppgaveLinje key={o.id} o={o} idag={idag} medlemmer={medlemmer} />)}
+                        {kommende.map((o) => <OppgaveLinje key={o.id} o={o} idag={idag} medlemmer={medlemmer} onFullfor={fullfor} />)}
                       </div>
                     </>
                   )}
@@ -356,9 +389,15 @@ export default function Skjerm() {
         </footer>
         )}
 
+        {melding && (
+          <div className="s-melding" role="status">
+            <span>{melding.tekst}</span>
+            {melding.angre && <button type="button" onClick={melding.angre}>Angre</button>}
+          </div>
+        )}
         {popup?.type === 'kalender' && <KalenderPopup dager={kalenderDager} antall={Math.max(2, Number(valg.kal_dager) || 14)} idag={idag} medlemmer={medlemmer} dagNavn={dagNavn} onClose={() => setPopup(null)} />}
         {popup?.type === 'middag' && <MiddagPopup uker={[['Denne uken', ukedager], ['Neste uke', nesteUke]]} idag={idag} middagFor={middagFor} onClose={() => setPopup(null)} />}
-        {popup?.type === 'oppgaver' && <OppgavePopup grupper={oppgaveGrupper} idag={idag} medlemmer={medlemmer} onClose={() => setPopup(null)} />}
+        {popup?.type === 'oppgaver' && <OppgavePopup grupper={oppgaveGrupper} idag={idag} medlemmer={medlemmer} onFullfor={fullfor} onClose={() => setPopup(null)} />}
         {popup?.type === 'vaer' && <VaerPopup vaer={vaer} lat={params.lat} lon={params.lon} onClose={() => setPopup(null)} />}
         {popup?.type === 'nyhet' && <NyhetPopup nyheter={nyheter} valgt={popup.tittel} onVelg={(tittel) => setPopup({ type: 'nyhet', tittel })} onClose={() => setPopup(null)} />}
       </div>
@@ -404,11 +443,21 @@ function fristEtikett(frist, idag) {
   return `${fraIso(frist).getDate()}. ${MND[fraIso(frist).getMonth()]}`;
 }
 
-function OppgaveLinje({ o, idag, medlemmer }) {
+function OppgaveLinje({ o, idag, medlemmer, onFullfor }) {
   const over = o.frist && o.frist < idag;
+  const [gjort, setGjort] = useState(false);
+  async function kryss(e) {
+    e.stopPropagation();
+    if (gjort) return;
+    setGjort(true);
+    await new Promise((ok) => setTimeout(ok, 450)); // vis haken litt før raden forsvinner
+    if (!(await onFullfor?.(o))) setGjort(false);
+  }
   return (
-    <div className="s-oppgave">
-      <span className="s-hake" />
+    <div className={gjort ? 's-oppgave s-gjort' : 's-oppgave'}>
+      <button type="button" className="s-hake" aria-label={`Ferdig: ${o.tittel}`} onClick={kryss}>
+        {gjort && <Icon name="check" size={22} strokeWidth={3} />}
+      </button>
       <span className="s-oppgave-tekst">{o.tittel}</span>
       {o.frist && o.frist !== idag && <span className={over ? 's-oppg-frist s-over' : 's-oppg-frist'}>{fristEtikett(o.frist, idag)}</span>}
       <Personer eposter={tildelteFor(o)} medlemmer={medlemmer} familie={false} />
@@ -482,7 +531,7 @@ function MiddagPopup({ uker, idag, middagFor, onClose }) {
   );
 }
 
-function OppgavePopup({ grupper, idag, medlemmer, onClose }) {
+function OppgavePopup({ grupper, idag, medlemmer, onFullfor, onClose }) {
   const deler = [['Over fristen', grupper.over, 's-over'], ['I dag', grupper.idag], ['Resten av uken', grupper.uke], ['Senere', grupper.senere], ['Uten frist', grupper.uten]]
     .filter(([, l]) => l.length);
   const antall = deler.reduce((n, [, l]) => n + l.length, 0);
@@ -491,7 +540,7 @@ function OppgavePopup({ grupper, idag, medlemmer, onClose }) {
   let brukt = 0;
   for (const d of deler) { (brukt < antall / 2 || !kolonner[0].length ? kolonner[0] : kolonner[1]).push(d); brukt += d[1].length + 1; }
   return (
-    <Popup tittel="Oppgaver" under={`${antall} åpne · kryss av i appen`} onClose={onClose}>
+    <Popup tittel="Oppgaver" under={`${antall} åpne · trykk på ringen når en oppgave er gjort`} onClose={onClose}>
       <div className="s-po">
         {!deler.length && <p className="s-tom">Ingen åpne oppgaver.</p>}
         {kolonner.map((kol, i) => (
@@ -499,7 +548,7 @@ function OppgavePopup({ grupper, idag, medlemmer, onClose }) {
             {kol.map(([navn, liste, klasse]) => (
               <div key={navn} className="s-po-gruppe">
                 <h3 className={`s-pv-h3 ${klasse || ''}`}>{navn} ({liste.length})</h3>
-                {liste.map((o) => <OppgaveLinje key={o.id} o={o} idag={idag} medlemmer={medlemmer} />)}
+                {liste.map((o) => <OppgaveLinje key={o.id} o={o} idag={idag} medlemmer={medlemmer} onFullfor={onFullfor} />)}
               </div>
             ))}
           </div>

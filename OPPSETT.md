@@ -266,6 +266,8 @@ Skjermen viser nå bare det som gjelder i dag: **kalenderen i dag** (og kort om 
 
 - **Kalender:** dagene fremover (7, 14 eller 30 dager – velges under Innstillinger → Infoskjerm).
 - **Middag:** denne og neste uke, med dagens notat.
-- **Oppgaver:** alle åpne oppgaver gruppert som i appen. Kryss av i appen.
+- **Oppgaver:** alle åpne oppgaver gruppert som i appen.
+
+**Kryss av på skjermen:** trykk på ringen foran en oppgave – både på skjermen og i detaljvisningen. «Angre» vises i 8 sekunder. Samme regler som i appen: innloggingen på skjermen kan krysse av alle oppgaver hvis den har tilgang til Oppgaver (Admin), ellers bare sine egne. Den som er logget inn på skjermen, står som den som gjorde oppgaven.
 
 Værsymbolene er nå MET Norges egne (de samme som på yr.no, MIT-lisens, ligger i `public/vaer`), og ikonene på kortene er tegnet i appen – emoji ble vist som tomme firkanter på TV-er uten emoji-skrift. «Oppgaver i dag» kan skrus av og på under Innstillinger → Infoskjerm. Ingen SQL eller ny funksjon trengs.

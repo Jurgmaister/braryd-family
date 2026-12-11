@@ -57,6 +57,7 @@ export const lastMedlemmerPaaNytt = () => medlemStore.last();
 // ---------- Tilganger (styres av admin) ----------
 let minEpost = '';
 export const settMinEpost = (e) => { minEpost = (e || '').toLowerCase(); };
+export const hentMinEpost = () => minEpost;
 export const RETTER = [
   { id: 'push', navn: 'Sende push-meldinger' },
   { id: 'oppgaver', navn: 'Endre oppgaver' },
