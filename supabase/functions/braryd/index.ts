@@ -554,9 +554,10 @@ async function bussavganger(stopp: string) {
     return { navn: sp.name, retninger };
   }
   // Ellers (samme buss innom flere plattformer, f.eks. en sløyfe): én retning per reisemål,
-  // og hver tur bare én gang – den første avgangen herfra
-  const sett = new Set<string>();
-  const unike = kall.filter((c: any) => !c.tur || (!sett.has(c.tur) && sett.add(c.tur)));
+  // og hver tur bare én gang – den siste avgangen herfra (der bussen går senest, f.eks. stopp 2 på Myren)
+  const siste = new Map<string, any>();
+  for (const c of kall) if (c.tur) siste.set(c.tur, c);
+  const unike = kall.filter((c: any) => !c.tur || siste.get(c.tur) === c);
   const perMaal = new Map<string, any[]>();
   for (const c of unike) perMaal.set(c.til, [...(perMaal.get(c.til) || []), c]);
   const retninger = [...perMaal.entries()]
