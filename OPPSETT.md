@@ -299,7 +299,7 @@ GitHub-jobben er beholdt som reserve én gang i timen. Påminnelser om oppgaver 
 
 Oppdater funksjonen (**Edge Functions → braryd → Code**, lim inn hele `supabase/functions/braryd/index.ts`, **Deploy**). Ingen SQL og ingen nye nøkler.
 
-Skjermen har nå et kort **Tømming** nede til høyre, under bussen. Kortet «vær time for time» som sto der, er fjernet. Været vises fortsatt øverst, og trykker du på det, får du time for time og dagene fremover som før. Det viser neste tømming av matavfall, restavfall, papir og glass for Vatnaneset 5. Er tømmingen i dag eller i morgen, er den markert i oransje, så dere husker å sette ut dunken. Trykk på kortet for å se tømmekalenderen for de neste månedene.
+Skjermen har nå et kort **Tømming** nede til høyre, under bussen. Kortet «vær time for time» som sto der, er fjernet. Været vises fortsatt øverst, og trykker du på det, får du time for time og dagene fremover som før. Det viser neste tømming av matavfall, restavfall, papir og glass for Vatnaneset 5. Dagen før tømming lyser kortet opp: det får oransje ramme og overskriften «Sett ut dunken i kveld!», og avfallstypen som tømmes i morgen, er fylt med oransje. På selve tømmedagen er det ingen markering, siden det da som regel er for sent. Trykk på kortet for å se tømmekalenderen for de neste månedene.
 
 - Datoene hentes fra tømmekalenderen på bir.no (den samme som BIR-appen viser), høyst to ganger i døgnet. Flytting på grunn av helligdager er tatt med.
 - **Innstillinger → Infoskjerm:** skru «Tømmedager (BIR)» av og på, og endre adressen under **Tømmedager** hvis dere flytter.

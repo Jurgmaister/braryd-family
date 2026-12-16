@@ -206,6 +206,8 @@ export default function Skjerm() {
   const buss = ekstern?.buss;
   const tomming = vis.tomming ? ekstern?.tomming : null;
   const tommeNeste = useMemo(() => nesteTomming(tomming?.datoer, idag), [tomming, idag]);
+  // Dagen før tømming er det som teller: da må dunken settes ut (på tømmedagen er det ofte for sent)
+  const settUt = tommeNeste.some((t) => t.dato === imorgen);
   const antallBusser = Math.min(3, Math.max(1, Number(valg.busser) || 3)); // maks 3 per retning, så tømmekortet får plass
   const hoyre = vis.buss || vis.tomming;
   const visIdag = vis.kalender || vis.middager;
@@ -347,14 +349,14 @@ export default function Skjerm() {
             </section>
             )}
             {vis.tomming && (
-            <section className={['s-kort s-tomming s-klikk', !vis.buss && 's-fyll'].filter(Boolean).join(' ')} role="button" onClick={() => setPopup({ type: 'tomming' })}>
-              <h2 className="s-tittel"><Icon name="bin" size={30} /> Tømming <Icon name="chevronR" size={26} className="s-mer" /></h2>
+            <section className={['s-kort s-tomming s-klikk', !vis.buss && 's-fyll', settUt && 's-settut'].filter(Boolean).join(' ')} role="button" onClick={() => setPopup({ type: 'tomming' })}>
+              <h2 className="s-tittel"><Icon name="bin" size={30} /> {settUt ? 'Sett ut dunken i kveld!' : 'Tømming'} <Icon name="chevronR" size={26} className="s-mer" /></h2>
               {!ekstern && <div className="s-tom">Henter tømmedager …</div>}
               {ekstern && !tommeNeste.length && <div className="s-tom">{tomming?.feil ? 'Fikk ikke hentet tømmedager fra BIR' : 'Ingen tømmedager funnet'}</div>}
               {tommeNeste.length > 0 && (
                 <div className="s-tomme-liste" style={{ gridTemplateColumns: `repeat(${tommeNeste.length}, 1fr)` }}>
                   {tommeNeste.map(({ type, dato }) => (
-                    <div key={type} className={dato === idag || dato === imorgen ? 's-tomme s-snart' : 's-tomme'}>
+                    <div key={type} className={dato === imorgen ? 's-tomme s-snart' : 's-tomme'}>
                       <span className="s-tomme-navn"><span className="s-tomme-prikk" style={{ background: AVFALL[type].farge }} />{AVFALL[type].kort}</span>
                       <span className="s-tomme-dato">{tommeDag(dato, idag)}</span>
                     </div>
@@ -495,8 +497,8 @@ function TommePopup({ tomming, idag, imorgen, onClose }) {
               <div key={m} className="s-pt-mnd">
                 <h3 className="s-pv-h3">{storForbokstav(MANEDER[Number(m.slice(5)) - 1])} {m.slice(0, 4)}</h3>
                 {liste.map(({ dato, typer }) => (
-                  <div key={dato} className={dato === idag || dato === imorgen ? 's-pt-rad s-snart' : 's-pt-rad'}>
-                    <span className="s-pt-dato">{dato === idag ? 'I dag' : dato === imorgen ? 'I morgen' : `${UKEDAGER[fraIso(dato).getDay()].slice(0, 3)} ${fraIso(dato).getDate()}.`}</span>
+                  <div key={dato} className={dato === imorgen ? 's-pt-rad s-snart' : 's-pt-rad'}>
+                    <span className="s-pt-dato">{dato === idag ? 'I dag' : dato === imorgen ? 'I morgen – sett ut i kveld' : `${UKEDAGER[fraIso(dato).getDay()].slice(0, 3)} ${fraIso(dato).getDate()}.`}</span>
                     <span className="s-pt-typer">
                       {typer.map((t) => AVFALL[t] && (
                         <span key={t} className="s-pt-type"><span className="s-tomme-prikk" style={{ background: AVFALL[t].farge }} />{AVFALL[t].kort}</span>
