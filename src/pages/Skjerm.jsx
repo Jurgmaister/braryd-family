@@ -206,7 +206,7 @@ export default function Skjerm() {
   const buss = ekstern?.buss;
   const tomming = vis.tomming ? ekstern?.tomming : null;
   const tommeNeste = useMemo(() => nesteTomming(tomming?.datoer, idag), [tomming, idag]);
-  const antallBusser = Math.min(5, Math.max(1, Number(valg.busser) || 3));
+  const antallBusser = Math.min(3, Math.max(1, Number(valg.busser) || 3)); // maks 3 per retning, så tømmekortet får plass
   const hoyre = vis.buss || vis.tomming;
   const visIdag = vis.kalender || vis.middager;
   const kolonner = [visIdag && BREDDE.idag, vis.oppgaver && BREDDE.oppgaver, hoyre && BREDDE.hoyre]
@@ -327,7 +327,7 @@ export default function Skjerm() {
           {hoyre && (
           <div className="s-hoyre">
             {vis.buss && (
-            <section className={['s-kort s-buss', !vis.tomming && 's-fyll', vis.tomming && antallBusser >= 4 && 's-tett'].filter(Boolean).join(' ')}>
+            <section className={['s-kort s-buss', !vis.tomming && 's-fyll'].filter(Boolean).join(' ')}>
               <h2 className="s-tittel"><Icon name="bus" size={30} /> Buss fra {buss?.navn || 'Myren'}</h2>
               {buss?.feil && <div className="s-tom">Fikk ikke hentet avganger</div>}
               {!buss && <div className="s-tom">Henter avganger …</div>}
@@ -347,8 +347,8 @@ export default function Skjerm() {
             </section>
             )}
             {vis.tomming && (
-            <section className={['s-kort s-tomming s-klikk', !vis.buss && 's-fyll', vis.buss && antallBusser >= 5 && 's-lav'].filter(Boolean).join(' ')} role="button" aria-label="Tømming" onClick={() => setPopup({ type: 'tomming' })}>
-              <h2 className="s-tittel"><Icon name="bin" size={30} /> <span className="s-tittel-tekst">Tømming</span> <Icon name="chevronR" size={26} className="s-mer" /></h2>
+            <section className={['s-kort s-tomming s-klikk', !vis.buss && 's-fyll'].filter(Boolean).join(' ')} role="button" onClick={() => setPopup({ type: 'tomming' })}>
+              <h2 className="s-tittel"><Icon name="bin" size={30} /> Tømming <Icon name="chevronR" size={26} className="s-mer" /></h2>
               {!ekstern && <div className="s-tom">Henter tømmedager …</div>}
               {ekstern && !tommeNeste.length && <div className="s-tom">{tomming?.feil ? 'Fikk ikke hentet tømmedager fra BIR' : 'Ingen tømmedager funnet'}</div>}
               {tommeNeste.length > 0 && (

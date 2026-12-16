@@ -303,5 +303,5 @@ Skjermen har nå et kort **Tømming** nede til høyre, under bussen. Kortet «v�
 
 - Datoene hentes fra tømmekalenderen på bir.no (den samme som BIR-appen viser), høyst to ganger i døgnet. Flytting på grunn av helligdager er tatt med.
 - **Innstillinger → Infoskjerm:** skru «Tømmedager (BIR)» av og på, og endre adressen under **Tømmedager** hvis dere flytter.
-- Med 5 bussavganger per retning blir tømmekortet litt lavere (bare søppeldunk-ikonet i stedet for overskriften), så alt får plass.
+- Bussen viser nå 1–3 avganger per retning (velges under Innstillinger → Infoskjerm). Hadde dere valgt 4 eller 5, vises 3.
 - Får vi ikke kontakt med BIR, vises datoene vi hentet sist. Funksjonen prøver igjen etter en time.

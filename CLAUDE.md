@@ -63,5 +63,5 @@ Skriv commit-meldinger på norsk som beskriver endringen for brukeren. Push til 
 - Testvarsel virker på Jørgens telefon. De andre må slå på varsler i appen (åpnes fra Hjem-skjermen på iPhone). Admin-siden viser hvem som har varsler på.
 - Ikke bekreftet med ekte data: at NRK-artikler hentes riktig i lesevisningen på infoskjermen.
 - Mulige neste steg som er nevnt: at det skal registreres hvem som krysser av oppgaver på skjermen (i dag registreres skjerm-innloggingen).
-- Tømmekort fra BIR på infoskjermen (grenen `skjerm-tommedager`): krever at `index.ts` deployes. Kortet står nede til høyre under bussen (`s-hoyre`); kortet «vær time for time» (`vaer_timer`) er fjernet, været finnes øverst og i værpopupen. Med 5 busser får kortet klassen `s-lav` (uten tittellinje) så høyre kolonne ikke flyter over.
+- Tømmekort fra BIR på infoskjermen (grenen `skjerm-tommedager`): krever at `index.ts` deployes. Kortet står nede til høyre under bussen (`s-hoyre`); kortet «vær time for time» (`vaer_timer`) er fjernet, været finnes øverst og i værpopupen. Skjermen viser maks 3 busser per retning (valg 1–3), ellers får ikke tømmekortet plass.
 - Kjent: kalenderkortet på skjermen kutter «I morgen» når det er fire avtaler i dag (fantes før tømmekortet).

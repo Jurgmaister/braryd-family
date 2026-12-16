@@ -517,11 +517,6 @@ body.skjerm-modus.vis-peker .s-klikk { cursor: pointer; }
 .skjerm-forhand { position: relative; width: 100%; border-radius: 14px; overflow: hidden; background: #16261F; box-shadow: 0 2px 10px rgba(0,0,0,.12); }
 .skjerm-forhand iframe { position: absolute; left: 0; top: 0; border: 0; transform-origin: 0 0; pointer-events: none; }
 /* Mange bussavganger sammen med været time for time: tettere rader */
-.s-buss.s-tett .s-tittel { margin-bottom: 6px; }
-.s-buss.s-tett .s-avgang { padding: 1px 0; font-size: 25px; }
-.s-buss.s-tett .s-linje { padding: 2px 10px; font-size: 23px; }
-.s-buss.s-tett .s-tid { font-size: 28px; }
-.s-buss.s-tett .s-retning + .s-retning { margin-top: 6px; padding-top: 6px; }
 
 /* Detaljvisninger på skjermen (vær og nyheter) */
 .s-klikk { -webkit-tap-highlight-color: transparent; }
@@ -685,14 +680,6 @@ body.skjerm-modus.vis-peker .s-klikk { cursor: pointer; }
 .s-tomme-dato { font-size: 27px; font-weight: 700; white-space: nowrap; }
 .s-tomme.s-snart { background: #F3DCCF; }
 .s-tomme.s-snart .s-tomme-dato { color: #C8613F; }
-/* Med 5 busser per retning: uten tittellinje, bare søppeldunk-ikonet til venstre */
-.s-tomming.s-lav { flex-direction: row; align-items: center; gap: 14px; padding: 12px 22px; }
-.s-tomming.s-lav .s-tittel { margin: 0; }
-.s-tomming.s-lav .s-tittel-tekst, .s-tomming.s-lav .s-mer { display: none; }
-.s-tomming.s-lav .s-tomme-liste { flex: 1; gap: 6px; }
-.s-tomming.s-lav .s-tomme { padding: 3px 8px; gap: 0; }
-.s-tomming.s-lav .s-tomme-navn { font-size: 18px; }
-.s-tomming.s-lav .s-tomme-dato { font-size: 24px; }
 .s-pt-forklaring { display: flex; flex-wrap: wrap; gap: 10px 32px; font-size: 22px; color: #3A453E; margin-bottom: 22px; }
 .s-pt-forklaring > span { display: inline-flex; align-items: center; gap: 10px; }
 .s-pt { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 40px; overflow: hidden; }
