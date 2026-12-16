@@ -91,7 +91,7 @@ export default function SkjermOppsett() {
           <div className="field">Avganger per retning
             <Segment verdier={[2, 3, 4, 5]} valgt={valg.busser} disabled={!klar} onChange={(n) => endre({ busser: n })} />
           </div>
-          {valg.busser > 3 && valg.vis.vaer_timer && <p className="muted liten">Med {valg.busser} avganger blir det mindre plass til været time for time.</p>}
+          {valg.busser > 3 && valg.vis.tomming && <p className="muted liten">Med {valg.busser} avganger står bussene litt tettere, så tømmekortet får plass.</p>}
         </section>
       )}
 

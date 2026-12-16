@@ -66,7 +66,7 @@ export default function Skjerm() {
   const vis = valg.vis;
   const params = {
     stopp: adresse.stopp || valg.stopp, lat: adresse.lat, lon: adresse.lon,
-    buss: !!vis.buss, vaer: !!(vis.vaer_topp || vis.vaer_timer), nyheter: !!vis.nyheter, kilder: (valg.kilder || []).join(','),
+    buss: !!vis.buss, vaer: !!vis.vaer_topp, nyheter: !!vis.nyheter, kilder: (valg.kilder || []).join(','),
     tomming: vis.tomming ? (valg.tomme_adresse || '') : '',
   };
   const skala = useSkala();
@@ -207,10 +207,9 @@ export default function Skjerm() {
   const tomming = vis.tomming ? ekstern?.tomming : null;
   const tommeNeste = useMemo(() => nesteTomming(tomming?.datoer, idag), [tomming, idag]);
   const antallBusser = Math.min(5, Math.max(1, Number(valg.busser) || 3));
-  const hoyre = vis.buss || vis.vaer_timer;
+  const hoyre = vis.buss || vis.tomming;
   const visIdag = vis.kalender || vis.middager;
-  const midten = vis.oppgaver || vis.tomming;
-  const kolonner = [visIdag && BREDDE.idag, midten && BREDDE.oppgaver, hoyre && BREDDE.hoyre]
+  const kolonner = [visIdag && BREDDE.idag, vis.oppgaver && BREDDE.oppgaver, hoyre && BREDDE.hoyre]
     .filter(Boolean).map((b) => `${b}fr`).join(' ');
   const synligeNyheter = nyheter.length ? [0, 1, 2].map((i) => nyheter[(nyhetNr + i) % nyheter.length]).filter(Boolean) : [];
   const dagNavn = (d) => (d === idag ? 'I dag' : d === isoDato(leggTilDager(fraIso(idag), 1)) ? 'I morgen' : UKEDAGER[fraIso(d).getDay()][0].toUpperCase() + UKEDAGER[fraIso(d).getDay()].slice(1));
@@ -247,7 +246,7 @@ export default function Skjerm() {
               </span>
             </div>
           )}
-          <div className="s-merke">BraRyd{(vis.vaer_topp || vis.vaer_timer) && <span>Vær: MET Norge</span>}</div>
+          <div className="s-merke">BraRyd{vis.vaer_topp && <span>Vær: MET Norge</span>}</div>
         </header>
 
         {kolonner && (
@@ -282,15 +281,13 @@ export default function Skjerm() {
           </div>
           )}
 
-          {/* Oppgaver og tømming */}
-          {midten && (
-          <div className="s-kolonne">
+          {/* Oppgaver */}
           {vis.oppgaver && (
           <section className="s-kort s-oppgaver s-klikk" role="button" onClick={() => setPopup({ type: 'oppgaver' })}>
             <h2 className="s-tittel"><Icon name="tasks" size={30} /> Oppgaver i dag <Icon name="chevronR" size={26} className="s-mer" /></h2>
             {(() => {
               const liste = [...oppgaveGrupper.over, ...oppgaveGrupper.idag];
-              const plass = vis.tomming ? 5 : 7; // tømmekortet tar litt av plassen
+              const plass = 7;
               // Ledig plass fylles med de neste oppgavene med frist
               const ledig = Math.max(0, plass - Math.min(liste.length, plass) - 1);
               const kommende = ledig >= 2 ? [...oppgaveGrupper.uke, ...oppgaveGrupper.senere].slice(0, ledig) : [];
@@ -325,31 +322,12 @@ export default function Skjerm() {
             })()}
           </section>
           )}
-          {vis.tomming && (
-          <section className={['s-kort s-tomming s-klikk', !vis.oppgaver && 's-fyll'].filter(Boolean).join(' ')} role="button" onClick={() => setPopup({ type: 'tomming' })}>
-            <h2 className="s-tittel"><Icon name="bin" size={30} /> Tømming <Icon name="chevronR" size={26} className="s-mer" /></h2>
-            {!ekstern && <div className="s-tom">Henter tømmedager …</div>}
-            {ekstern && !tommeNeste.length && <div className="s-tom">{tomming?.feil ? 'Fikk ikke hentet tømmedager fra BIR' : 'Ingen tømmedager funnet'}</div>}
-            {tommeNeste.length > 0 && (
-              <div className="s-tomme-liste" style={{ gridTemplateColumns: `repeat(${tommeNeste.length}, 1fr)` }}>
-                {tommeNeste.map(({ type, dato }) => (
-                  <div key={type} className={dato === idag || dato === imorgen ? 's-tomme s-snart' : 's-tomme'}>
-                    <span className="s-tomme-navn"><span className="s-tomme-prikk" style={{ background: AVFALL[type].farge }} />{AVFALL[type].kort}</span>
-                    <span className="s-tomme-dato">{tommeDag(dato, idag)}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-          )}
-          </div>
-          )}
 
-          {/* Buss og vær */}
+          {/* Buss og tømming */}
           {hoyre && (
           <div className="s-hoyre">
             {vis.buss && (
-            <section className={['s-kort s-buss', !vis.vaer_timer && 's-fyll', vis.vaer_timer && antallBusser >= 4 && 's-tett'].filter(Boolean).join(' ')}>
+            <section className={['s-kort s-buss', !vis.tomming && 's-fyll', vis.tomming && antallBusser >= 4 && 's-tett'].filter(Boolean).join(' ')}>
               <h2 className="s-tittel"><Icon name="bus" size={30} /> Buss fra {buss?.navn || 'Myren'}</h2>
               {buss?.feil && <div className="s-tom">Fikk ikke hentet avganger</div>}
               {!buss && <div className="s-tom">Henter avganger …</div>}
@@ -368,18 +346,17 @@ export default function Skjerm() {
               ))}
             </section>
             )}
-
-            {vis.vaer_timer && (
-            <section className={`${vis.buss && antallBusser >= 5 ? 's-kort s-vaer s-vaer-lav' : 's-kort s-vaer'} s-klikk`} role="button" onClick={() => setPopup({ type: 'vaer' })}>
-              {!vaer && <div className="s-tom">Henter værmelding …</div>}
-              {vaer?.timer?.length > 0 && (
-                <div className="s-timer">
-                  {vaer.timer.filter((_, i) => i % 2 === 0).slice(0, 6).map((t) => (
-                    <div key={t.tid} className="s-time">
-                      <span className="s-time-kl">{new Date(t.tid).toLocaleTimeString('nb-NO', { hour: '2-digit', timeZone: 'Europe/Oslo' })}</span>
-                      <span className="s-time-ikon">{vaerIkon(t.symbol)}</span>
-                      <span className="s-time-temp">{grader(t.temp)}</span>
-                      <span className="s-time-nedbor">{t.nedbor ? `${t.nedbor} mm` : ''}</span>
+            {vis.tomming && (
+            <section className={['s-kort s-tomming s-klikk', !vis.buss && 's-fyll', vis.buss && antallBusser >= 5 && 's-lav'].filter(Boolean).join(' ')} role="button" aria-label="Tømming" onClick={() => setPopup({ type: 'tomming' })}>
+              <h2 className="s-tittel"><Icon name="bin" size={30} /> <span className="s-tittel-tekst">Tømming</span> <Icon name="chevronR" size={26} className="s-mer" /></h2>
+              {!ekstern && <div className="s-tom">Henter tømmedager …</div>}
+              {ekstern && !tommeNeste.length && <div className="s-tom">{tomming?.feil ? 'Fikk ikke hentet tømmedager fra BIR' : 'Ingen tømmedager funnet'}</div>}
+              {tommeNeste.length > 0 && (
+                <div className="s-tomme-liste" style={{ gridTemplateColumns: `repeat(${tommeNeste.length}, 1fr)` }}>
+                  {tommeNeste.map(({ type, dato }) => (
+                    <div key={type} className={dato === idag || dato === imorgen ? 's-tomme s-snart' : 's-tomme'}>
+                      <span className="s-tomme-navn"><span className="s-tomme-prikk" style={{ background: AVFALL[type].farge }} />{AVFALL[type].kort}</span>
+                      <span className="s-tomme-dato">{tommeDag(dato, idag)}</span>
                     </div>
                   ))}
                 </div>

@@ -231,7 +231,7 @@ Oppdater funksjonen (**Edge Functions → braryd → Code**, lim inn `supabase/f
 Åpne **https://jurgmaister.github.io/braryd-family/#/skjerm** på TV-en eller nettbrettet og logg inn. Siden er laget for 1920×1080 og skalerer seg til skjermen. Den viser klokke og dato, været nå og de neste dagene, kalenderen for i dag og de kommende dagene, ukens middager, neste bussavganger fra Myren i hver retning (sanntid fra Entur/Skyss) og nyheter fra NRK og NRK Vestland som bytter hvert 12. sekund.
 
 - Bussen oppdateres hvert 30. sekund, været hvert 15. minutt og nyhetene hvert 10. minutt.
-- **Velg hva som vises:** Innstillinger → **Infoskjerm**. Skru av og på vær, kalender, middager, buss, vær time for time og nyheter, velg holdeplass, antall avganger, hvor mange dager kalenderen viser og nyhetskilder. Endringene vises på skjermen med en gang, og siden har en levende forhåndsvisning. Krever at **skjerm.sql** er kjørt (SQL Editor → New query → lim inn → Run).
+- **Velg hva som vises:** Innstillinger → **Infoskjerm**. Skru av og på vær, kalender, middager, buss, tømmedager og nyheter, velg holdeplass, antall avganger, hvor mange dager kalenderen viser og nyhetskilder. Endringene vises på skjermen med en gang, og siden har en levende forhåndsvisning. Krever at **skjerm.sql** er kjørt (SQL Editor → New query → lim inn → Run).
 - **Trykk på været eller en nyhet** for detaljer: været time for time neste døgn som på yr (temperatur, nedbør, vind med kast og retning, sol opp og ned) og ni dager frem, eller alle nyhetene med ingress. Lukkes med ✕, trykk utenfor eller av seg selv etter 90 sekunder.
 - Hvis nyhetene ikke kommer, står årsaken nederst på skjermen. Nyhetene lagres i databasen og hentes fra NRK høyst hvert 15. minutt; ber NRK oss vente (429), venter appen 20 minutter og viser de forrige nyhetene så lenge.
 - Adressen kan fortsatt overstyre holdeplass og sted for været, f.eks. `#/skjerm?stopp=NSR:StopPlace:32076` eller `&lat=60.34&lon=5.19`.
@@ -299,9 +299,9 @@ GitHub-jobben er beholdt som reserve én gang i timen. Påminnelser om oppgaver 
 
 Oppdater funksjonen (**Edge Functions → braryd → Code**, lim inn hele `supabase/functions/braryd/index.ts`, **Deploy**). Ingen SQL og ingen nye nøkler.
 
-Skjermen har nå et kort **Tømming** under oppgavene. Det viser neste tømming av matavfall, restavfall, papir og glass for Vatnaneset 5. Er tømmingen i dag eller i morgen, er den markert i oransje, så dere husker å sette ut dunken. Trykk på kortet for å se tømmekalenderen for de neste månedene.
+Skjermen har nå et kort **Tømming** nede til høyre, under bussen. Kortet «vær time for time» som sto der, er fjernet. Været vises fortsatt øverst, og trykker du på det, får du time for time og dagene fremover som før. Det viser neste tømming av matavfall, restavfall, papir og glass for Vatnaneset 5. Er tømmingen i dag eller i morgen, er den markert i oransje, så dere husker å sette ut dunken. Trykk på kortet for å se tømmekalenderen for de neste månedene.
 
 - Datoene hentes fra tømmekalenderen på bir.no (den samme som BIR-appen viser), høyst to ganger i døgnet. Flytting på grunn av helligdager er tatt med.
 - **Innstillinger → Infoskjerm:** skru «Tømmedager (BIR)» av og på, og endre adressen under **Tømmedager** hvis dere flytter.
-- Når kortet er på, viser «Oppgaver i dag» fem oppgaver i stedet for sju, så alt får plass.
+- Med 5 bussavganger per retning blir tømmekortet litt lavere (bare søppeldunk-ikonet i stedet for overskriften), så alt får plass.
 - Får vi ikke kontakt med BIR, vises datoene vi hentet sist. Funksjonen prøver igjen etter en time.

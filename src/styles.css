@@ -495,13 +495,6 @@ body.skjerm-modus.vis-peker .s-klikk { cursor: pointer; }
 @keyframes s-puls { 50% { opacity: .35; } }
 
 /* Vær */
-.s-vaer { flex: 1; padding: 14px 22px; justify-content: center; }
-.s-timer { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; text-align: center; }
-.s-time { display: flex; flex-direction: column; align-items: center; gap: 2px; }
-.s-time-kl { font-size: 19px; color: #6A716B; font-weight: 600; }
-.s-time-ikon { font-size: 38px; line-height: 1.05; }
-.s-time-temp { font-size: 26px; font-weight: 700; line-height: 1.1; }
-.s-time-nedbor { font-size: 15px; color: #3D6FB6; min-height: 18px; }
 .s-dager { display: flex; gap: 10px; }
 .s-dag { display: flex; flex-direction: column; align-items: center; gap: 2px; background: rgba(246, 241, 233, .08); border-radius: 20px; padding: 10px 18px; min-width: 104px; }
 .s-dag-navn { font-size: 22px; font-weight: 700; text-transform: capitalize; color: #DCE7E1; }
@@ -529,11 +522,6 @@ body.skjerm-modus.vis-peker .s-klikk { cursor: pointer; }
 .s-buss.s-tett .s-linje { padding: 2px 10px; font-size: 23px; }
 .s-buss.s-tett .s-tid { font-size: 28px; }
 .s-buss.s-tett .s-retning + .s-retning { margin-top: 6px; padding-top: 6px; }
-.s-vaer-lav { padding: 8px 22px; }
-.s-vaer-lav .s-time { flex-direction: row; gap: 8px; justify-content: center; }
-.s-vaer-lav .s-time-ikon { font-size: 30px; }
-.s-vaer-lav .s-time-nedbor { display: none; }
-.s-vaer-lav .s-timer { gap: 18px; }
 
 /* Detaljvisninger på skjermen (vær og nyheter) */
 .s-klikk { -webkit-tap-highlight-color: transparent; }
@@ -697,6 +685,14 @@ body.skjerm-modus.vis-peker .s-klikk { cursor: pointer; }
 .s-tomme-dato { font-size: 27px; font-weight: 700; white-space: nowrap; }
 .s-tomme.s-snart { background: #F3DCCF; }
 .s-tomme.s-snart .s-tomme-dato { color: #C8613F; }
+/* Med 5 busser per retning: uten tittellinje, bare søppeldunk-ikonet til venstre */
+.s-tomming.s-lav { flex-direction: row; align-items: center; gap: 14px; padding: 12px 22px; }
+.s-tomming.s-lav .s-tittel { margin: 0; }
+.s-tomming.s-lav .s-tittel-tekst, .s-tomming.s-lav .s-mer { display: none; }
+.s-tomming.s-lav .s-tomme-liste { flex: 1; gap: 6px; }
+.s-tomming.s-lav .s-tomme { padding: 3px 8px; gap: 0; }
+.s-tomming.s-lav .s-tomme-navn { font-size: 18px; }
+.s-tomming.s-lav .s-tomme-dato { font-size: 24px; }
 .s-pt-forklaring { display: flex; flex-wrap: wrap; gap: 10px 32px; font-size: 22px; color: #3A453E; margin-bottom: 22px; }
 .s-pt-forklaring > span { display: inline-flex; align-items: center; gap: 10px; }
 .s-pt { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 40px; overflow: hidden; }
