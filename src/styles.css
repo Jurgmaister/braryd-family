@@ -676,14 +676,14 @@ body.skjerm-modus.vis-peker .s-klikk { cursor: pointer; }
 .s-tomme-liste { display: grid; gap: 10px; }
 .s-tomme { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 6px 10px; margin: 0 -2px; border-radius: 14px; }
 .s-tomme-navn { display: flex; align-items: center; gap: 8px; font-size: 21px; font-weight: 600; color: #6A716B; white-space: nowrap; }
-.s-tomme-prikk { flex: 0 0 auto; display: inline-block; width: 16px; height: 16px; border-radius: 50%; }
+.s-tomme-ikon { flex: 0 0 auto; color: #2F5D50; }
 .s-tomme-dato { font-size: 27px; font-weight: 700; white-space: nowrap; }
 /* Dagen før tømming: kortet lyser opp så dunken blir satt ut */
 .s-tomming.s-settut { box-shadow: 0 0 0 5px #C8613F; }
 .s-tomming.s-settut .s-tittel { color: #C8613F; }
 .s-tomme.s-snart { background: #C8613F; }
 .s-tomme.s-snart .s-tomme-navn, .s-tomme.s-snart .s-tomme-dato { color: #fff; }
-.s-tomme.s-snart .s-tomme-prikk { box-shadow: 0 0 0 2px #fff; }
+.s-tomme.s-snart .s-tomme-ikon { color: #fff; }
 .s-pt-forklaring { display: flex; flex-wrap: wrap; gap: 10px 32px; font-size: 22px; color: #3A453E; margin-bottom: 22px; }
 .s-pt-forklaring > span { display: inline-flex; align-items: center; gap: 10px; }
 .s-pt { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 40px; overflow: hidden; }
@@ -694,7 +694,7 @@ body.skjerm-modus.vis-peker .s-klikk { cursor: pointer; }
 .s-pt-rad.s-snart + .s-pt-rad { border-top-color: transparent; }
 .s-pt-rad.s-snart { flex-wrap: wrap; row-gap: 2px; }
 .s-pt-rad.s-snart .s-pt-dato { flex-basis: 100%; }
-.s-pt-rad.s-snart .s-tomme-prikk { box-shadow: 0 0 0 2px #fff; }
+.s-pt-rad.s-snart .s-tomme-ikon { color: #fff; }
 .s-pt-dato { flex: 0 0 104px; font-weight: 700; }
 .s-pt-typer { display: flex; flex-direction: column; gap: 2px; }
 .s-pt-type { display: inline-flex; align-items: center; gap: 10px; }

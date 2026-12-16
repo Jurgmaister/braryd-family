@@ -357,7 +357,7 @@ export default function Skjerm() {
                 <div className="s-tomme-liste" style={{ gridTemplateColumns: `repeat(${tommeNeste.length}, 1fr)` }}>
                   {tommeNeste.map(({ type, dato }) => (
                     <div key={type} className={dato === imorgen ? 's-tomme s-snart' : 's-tomme'}>
-                      <span className="s-tomme-navn"><span className="s-tomme-prikk" style={{ background: AVFALL[type].farge }} />{AVFALL[type].kort}</span>
+                      <span className="s-tomme-navn"><Icon name={AVFALL[type].ikon} size={28} strokeWidth={2} className="s-tomme-ikon" />{AVFALL[type].kort}</span>
                       <span className="s-tomme-dato">{tommeDag(dato, idag)}</span>
                     </div>
                   ))}
@@ -449,13 +449,13 @@ function fristEtikett(frist, idag) {
 }
 
 // ---------- Tømmedager (BIR) ----------
-// Egne farger (ikke BIRs ikoner): én prikk per avfallstype
+// Egne symboler (ikke BIRs ikoner): ett per avfallstype
 const AVFALL = {
-  mat: { kort: 'Mat', navn: 'Matavfall', farge: '#6E8B3D' },
-  rest: { kort: 'Rest', navn: 'Restavfall', farge: '#5E6360' },
-  papir: { kort: 'Papir', navn: 'Papir og plastemballasje', farge: '#3D6FB6' },
-  glass: { kort: 'Glass', navn: 'Glass- og metallemballasje', farge: '#2F8C8C' },
-  plast: { kort: 'Plast', navn: 'Plastemballasje', farge: '#C8613F' },
+  mat: { kort: 'Mat', navn: 'Matavfall', ikon: 'avfallMat' },
+  rest: { kort: 'Rest', navn: 'Restavfall', ikon: 'avfallRest' },
+  papir: { kort: 'Papir', navn: 'Papir og plastemballasje', ikon: 'avfallPapir' },
+  glass: { kort: 'Glass', navn: 'Glass- og metallemballasje', ikon: 'avfallGlass' },
+  plast: { kort: 'Plast', navn: 'Plastemballasje', ikon: 'avfallPlast' },
 };
 // Neste tømming per avfallstype, alltid i samme rekkefølge (mat, rest, papir, glass), så hver type står på samme sted
 function nesteTomming(datoer, idag) {
@@ -489,7 +489,7 @@ function TommePopup({ tomming, idag, imorgen, onClose }) {
         <>
           <div className="s-pt-forklaring">
             {Object.entries(AVFALL).filter(([t]) => kommende.some((d) => d.typer.includes(t))).map(([t, a]) => (
-              <span key={t}><span className="s-tomme-prikk" style={{ background: a.farge }} />{a.navn}</span>
+              <span key={t}><Icon name={a.ikon} size={28} strokeWidth={2} className="s-tomme-ikon" />{a.navn}</span>
             ))}
           </div>
           <div className="s-pt">
@@ -501,7 +501,7 @@ function TommePopup({ tomming, idag, imorgen, onClose }) {
                     <span className="s-pt-dato">{dato === idag ? 'I dag' : dato === imorgen ? 'I morgen – sett ut i kveld' : `${UKEDAGER[fraIso(dato).getDay()].slice(0, 3)} ${fraIso(dato).getDate()}.`}</span>
                     <span className="s-pt-typer">
                       {typer.map((t) => AVFALL[t] && (
-                        <span key={t} className="s-pt-type"><span className="s-tomme-prikk" style={{ background: AVFALL[t].farge }} />{AVFALL[t].kort}</span>
+                        <span key={t} className="s-pt-type"><Icon name={AVFALL[t].ikon} size={26} strokeWidth={2} className="s-tomme-ikon" />{AVFALL[t].kort}</span>
                       ))}
                     </span>
                   </div>
