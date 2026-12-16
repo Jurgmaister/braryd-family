@@ -175,10 +175,12 @@ export const SKJERMDELER = [
   { id: 'oppgaver', navn: 'Oppgaver i dag' },
   { id: 'buss', navn: 'Bussavganger' },
   { id: 'vaer_timer', navn: 'Vær time for time' },
+  { id: 'tomming', navn: 'Tømmedager (BIR)', info: 'Neste tømming av mat, rest, papir og glass' },
   { id: 'nyheter', navn: 'Nyheter' },
 ];
 export const SKJERM_STANDARD = {
-  vis: { vaer_topp: true, kalender: true, middager: true, oppgaver: true, buss: true, vaer_timer: true, nyheter: true },
+  vis: { vaer_topp: true, kalender: true, middager: true, oppgaver: true, buss: true, vaer_timer: true, tomming: true, nyheter: true },
+  tomme_adresse: 'Vatnaneset 5',
   stopp: HOLDEPLASSER[0].id,
   busser: 3,
   kal_dager: 14,

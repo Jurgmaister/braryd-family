@@ -41,6 +41,7 @@ Jørgen må oppdatere den selv: Supabase → Edge Functions → braryd → Code 
 - Kassalapp (priser): 60 kall/min. Funksjonen holder seg til 50/min (`ForMangeKall`), og klienten henter i runder med 45 s pause. `PRIS_VERSJON` i cachen må økes når matchingen endres.
 - Entur Journey Planner v3 (buss): header `ET-Client-Name: jurgmaister-braryd`. Standard holdeplass er Myren `NSR:StopPlace:32071`, ca. 70 m fra Vatnaneset 5. Linje 42 er innom begge plattformene med de samme turene, så avgangene grupperes etter reisemål og hver tur vises én gang.
 - MET locationforecast 2.0 `complete` (vær, med vindkast): krever User-Agent med kontaktinfo.
+- BIR (tømmedager): ikke noe åpent API. `tomming()` i funksjonen bruker adressesøket `bir.no/api/search/AddressSearch?q=` (gir `Id`) og leser HTML-en på `bir.no/adressesoek/toemmekalender/?rId=<Id>` (`month-container` → `month-title` «Desember 2026», `category-row` med ikonfilnavn som avfallstype, `date-item-date` «16. des»). Lagres i `pris_cache` som `skjerm:tomming:<adresse>` i 12 timer; ved feil vises forrige svar og nytt forsøk etter en time. Endrer BIR sidene, er det `lesTommekalender()` som må tilpasses. Adressen er `tomme_adresse` i skjerminnstillingene (standard «Vatnaneset 5»).
 - NRK RSS: NRK svarer ofte 429 til Supabase. Nyhetene lagres derfor i databasen, NRK spørres høyst hvert 15. minutt per kilde, og etter 429 venter funksjonen 20 minutter. Skjermen åpner aldri nettsider (det finnes ingen tilbakeknapp i kioskmodus): artikler vises som tekst i en popup med QR-kode.
 - Web Push med VAPID. Påminnelser sendes av `varsle`, som Supabase pg_cron kaller hvert 5. minutt (`varsler_cron.sql`). GitHub Actions `varsler.yml` er bare en reserve én gang i timen, fordi GitHub kjører planlagte jobber svært uregelmessig. Funksjonen husker hva som er sendt (`sendte_varsler`), så ingenting går to ganger. Påminnelser om oppgaver sendes ikke etter kl. 22.
 
@@ -62,3 +63,5 @@ Skriv commit-meldinger på norsk som beskriver endringen for brukeren. Push til 
 - Testvarsel virker på Jørgens telefon. De andre må slå på varsler i appen (åpnes fra Hjem-skjermen på iPhone). Admin-siden viser hvem som har varsler på.
 - Ikke bekreftet med ekte data: at NRK-artikler hentes riktig i lesevisningen på infoskjermen.
 - Mulige neste steg som er nevnt: at det skal registreres hvem som krysser av oppgaver på skjermen (i dag registreres skjerm-innloggingen).
+- Tømmekort fra BIR på infoskjermen (grenen `skjerm-tommedager`): krever at `index.ts` deployes. Kortet står under oppgavene; med kortet på vises 5 i stedet for 7 oppgaver i dag.
+- Kjent: kalenderkortet på skjermen kutter «I morgen» når det er fire avtaler i dag (fantes før tømmekortet).

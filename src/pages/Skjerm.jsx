@@ -67,6 +67,7 @@ export default function Skjerm() {
   const params = {
     stopp: adresse.stopp || valg.stopp, lat: adresse.lat, lon: adresse.lon,
     buss: !!vis.buss, vaer: !!(vis.vaer_topp || vis.vaer_timer), nyheter: !!vis.nyheter, kilder: (valg.kilder || []).join(','),
+    tomming: vis.tomming ? (valg.tomme_adresse || '') : '',
   };
   const skala = useSkala();
   const naa = useNaa(1000);
@@ -139,7 +140,7 @@ export default function Skjerm() {
     hent();
     const t = setInterval(hent, 30000);
     return () => clearInterval(t);
-  }, [params.stopp, params.lat, params.lon, params.buss, params.vaer, params.nyheter, params.kilder]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [params.stopp, params.lat, params.lon, params.buss, params.vaer, params.nyheter, params.kilder, params.tomming]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!popup) return undefined;
@@ -203,10 +204,13 @@ export default function Skjerm() {
 
   const vaer = ekstern?.vaer;
   const buss = ekstern?.buss;
+  const tomming = vis.tomming ? ekstern?.tomming : null;
+  const tommeNeste = useMemo(() => nesteTomming(tomming?.datoer, idag), [tomming, idag]);
   const antallBusser = Math.min(5, Math.max(1, Number(valg.busser) || 3));
   const hoyre = vis.buss || vis.vaer_timer;
   const visIdag = vis.kalender || vis.middager;
-  const kolonner = [visIdag && BREDDE.idag, vis.oppgaver && BREDDE.oppgaver, hoyre && BREDDE.hoyre]
+  const midten = vis.oppgaver || vis.tomming;
+  const kolonner = [visIdag && BREDDE.idag, midten && BREDDE.oppgaver, hoyre && BREDDE.hoyre]
     .filter(Boolean).map((b) => `${b}fr`).join(' ');
   const synligeNyheter = nyheter.length ? [0, 1, 2].map((i) => nyheter[(nyhetNr + i) % nyheter.length]).filter(Boolean) : [];
   const dagNavn = (d) => (d === idag ? 'I dag' : d === isoDato(leggTilDager(fraIso(idag), 1)) ? 'I morgen' : UKEDAGER[fraIso(d).getDay()][0].toUpperCase() + UKEDAGER[fraIso(d).getDay()].slice(1));
@@ -278,13 +282,15 @@ export default function Skjerm() {
           </div>
           )}
 
-          {/* Oppgaver */}
+          {/* Oppgaver og tømming */}
+          {midten && (
+          <div className="s-kolonne">
           {vis.oppgaver && (
           <section className="s-kort s-oppgaver s-klikk" role="button" onClick={() => setPopup({ type: 'oppgaver' })}>
             <h2 className="s-tittel"><Icon name="tasks" size={30} /> Oppgaver i dag <Icon name="chevronR" size={26} className="s-mer" /></h2>
             {(() => {
               const liste = [...oppgaveGrupper.over, ...oppgaveGrupper.idag];
-              const plass = 7;
+              const plass = vis.tomming ? 5 : 7; // tømmekortet tar litt av plassen
               // Ledig plass fylles med de neste oppgavene med frist
               const ledig = Math.max(0, plass - Math.min(liste.length, plass) - 1);
               const kommende = ledig >= 2 ? [...oppgaveGrupper.uke, ...oppgaveGrupper.senere].slice(0, ledig) : [];
@@ -318,6 +324,25 @@ export default function Skjerm() {
               );
             })()}
           </section>
+          )}
+          {vis.tomming && (
+          <section className={['s-kort s-tomming s-klikk', !vis.oppgaver && 's-fyll'].filter(Boolean).join(' ')} role="button" onClick={() => setPopup({ type: 'tomming' })}>
+            <h2 className="s-tittel"><Icon name="bin" size={30} /> Tømming <Icon name="chevronR" size={26} className="s-mer" /></h2>
+            {!ekstern && <div className="s-tom">Henter tømmedager …</div>}
+            {ekstern && !tommeNeste.length && <div className="s-tom">{tomming?.feil ? 'Fikk ikke hentet tømmedager fra BIR' : 'Ingen tømmedager funnet'}</div>}
+            {tommeNeste.length > 0 && (
+              <div className="s-tomme-liste" style={{ gridTemplateColumns: `repeat(${tommeNeste.length}, 1fr)` }}>
+                {tommeNeste.map(({ type, dato }) => (
+                  <div key={type} className={dato === idag || dato === imorgen ? 's-tomme s-snart' : 's-tomme'}>
+                    <span className="s-tomme-navn"><span className="s-tomme-prikk" style={{ background: AVFALL[type].farge }} />{AVFALL[type].kort}</span>
+                    <span className="s-tomme-dato">{tommeDag(dato, idag)}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+          )}
+          </div>
           )}
 
           {/* Buss og vær */}
@@ -398,6 +423,7 @@ export default function Skjerm() {
         {popup?.type === 'kalender' && <KalenderPopup dager={kalenderDager} antall={Math.max(2, Number(valg.kal_dager) || 14)} idag={idag} medlemmer={medlemmer} dagNavn={dagNavn} onClose={() => setPopup(null)} />}
         {popup?.type === 'middag' && <MiddagPopup uker={[['Denne uken', ukedager], ['Neste uke', nesteUke]]} idag={idag} middagFor={middagFor} onClose={() => setPopup(null)} />}
         {popup?.type === 'oppgaver' && <OppgavePopup grupper={oppgaveGrupper} idag={idag} medlemmer={medlemmer} onFullfor={fullfor} onClose={() => setPopup(null)} />}
+        {popup?.type === 'tomming' && <TommePopup tomming={tomming} idag={idag} imorgen={imorgen} onClose={() => setPopup(null)} />}
         {popup?.type === 'vaer' && <VaerPopup vaer={vaer} lat={params.lat} lon={params.lon} onClose={() => setPopup(null)} />}
         {popup?.type === 'nyhet' && <NyhetPopup nyheter={nyheter} valgt={popup.tittel} onVelg={(tittel) => setPopup({ type: 'nyhet', tittel })} onClose={() => setPopup(null)} />}
       </div>
@@ -441,6 +467,73 @@ function fristEtikett(frist, idag) {
   if (dager === 1) return 'i morgen';
   if (dager < 7) return UKEDAGER[fraIso(frist).getDay()];
   return `${fraIso(frist).getDate()}. ${MND[fraIso(frist).getMonth()]}`;
+}
+
+// ---------- Tømmedager (BIR) ----------
+// Egne farger (ikke BIRs ikoner): én prikk per avfallstype
+const AVFALL = {
+  mat: { kort: 'Mat', navn: 'Matavfall', farge: '#6E8B3D' },
+  rest: { kort: 'Rest', navn: 'Restavfall', farge: '#5E6360' },
+  papir: { kort: 'Papir', navn: 'Papir og plastemballasje', farge: '#3D6FB6' },
+  glass: { kort: 'Glass', navn: 'Glass- og metallemballasje', farge: '#2F8C8C' },
+  plast: { kort: 'Plast', navn: 'Plastemballasje', farge: '#C8613F' },
+};
+// Neste tømming per avfallstype, alltid i samme rekkefølge (mat, rest, papir, glass), så hver type står på samme sted
+function nesteTomming(datoer, idag) {
+  const neste = new Map();
+  for (const { dato, typer } of datoer || []) {
+    if (dato < idag) continue;
+    for (const t of typer) if (AVFALL[t] && !neste.has(t)) neste.set(t, dato);
+  }
+  return Object.keys(AVFALL).filter((t) => neste.has(t)).map((type) => ({ type, dato: neste.get(type) }));
+}
+function tommeDag(dato, idag) {
+  const dager = Math.round((fraIso(dato) - fraIso(idag)) / 86400000);
+  if (dager === 0) return 'i dag';
+  if (dager === 1) return 'i morgen';
+  const d = fraIso(dato);
+  return dager < 28 ? `${UKEDAGER[d.getDay()].slice(0, 3)} ${d.getDate()}.` : `${d.getDate()}. ${MND[d.getMonth()]}`;
+}
+
+function TommePopup({ tomming, idag, imorgen, onClose }) {
+  const kommende = (tomming?.datoer || []).filter((d) => d.dato >= idag);
+  const maaneder = [];
+  for (const d of kommende) {
+    const m = d.dato.slice(0, 7);
+    if (maaneder.at(-1)?.m !== m) maaneder.push({ m, liste: [] });
+    maaneder.at(-1).liste.push(d);
+  }
+  return (
+    <Popup tittel="Tømmekalender" under={`${tomming?.adresse || ''} · fra BIR`} onClose={onClose}>
+      {!kommende.length && <p className="s-tom">{tomming?.feil ? `Fikk ikke hentet tømmedager (${tomming.feil}).` : 'Ingen tømmedager funnet.'}</p>}
+      {kommende.length > 0 && (
+        <>
+          <div className="s-pt-forklaring">
+            {Object.entries(AVFALL).filter(([t]) => kommende.some((d) => d.typer.includes(t))).map(([t, a]) => (
+              <span key={t}><span className="s-tomme-prikk" style={{ background: a.farge }} />{a.navn}</span>
+            ))}
+          </div>
+          <div className="s-pt">
+            {maaneder.slice(0, 4).map(({ m, liste }) => (
+              <div key={m} className="s-pt-mnd">
+                <h3 className="s-pv-h3">{storForbokstav(MANEDER[Number(m.slice(5)) - 1])} {m.slice(0, 4)}</h3>
+                {liste.map(({ dato, typer }) => (
+                  <div key={dato} className={dato === idag || dato === imorgen ? 's-pt-rad s-snart' : 's-pt-rad'}>
+                    <span className="s-pt-dato">{dato === idag ? 'I dag' : dato === imorgen ? 'I morgen' : `${UKEDAGER[fraIso(dato).getDay()].slice(0, 3)} ${fraIso(dato).getDate()}.`}</span>
+                    <span className="s-pt-typer">
+                      {typer.map((t) => AVFALL[t] && (
+                        <span key={t} className="s-pt-type"><span className="s-tomme-prikk" style={{ background: AVFALL[t].farge }} />{AVFALL[t].kort}</span>
+                      ))}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+    </Popup>
+  );
 }
 
 function OppgaveLinje({ o, idag, medlemmer, onFullfor }) {

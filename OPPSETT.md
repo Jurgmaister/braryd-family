@@ -292,3 +292,16 @@ GitHub kjører planlagte jobber når det passer dem – «hvert kvarter» ble i 
 GitHub-jobben er beholdt som reserve én gang i timen. Påminnelser om oppgaver sendes ikke etter kl. 22 – da kommer de neste morgen.
 
 **Feilsøking:** Under **Admin** står det for hver person om varsler er slått på, og på hvor mange enheter. «Send testvarsel» under Innstillinger forteller nå hva som er galt hvis varselet ikke går. Den som får en oppgave uten å ha varsler på, nevnes i meldingen når oppgaven lagres.
+
+---
+
+## Infoskjerm: tømmedager fra BIR
+
+Oppdater funksjonen (**Edge Functions → braryd → Code**, lim inn hele `supabase/functions/braryd/index.ts`, **Deploy**). Ingen SQL og ingen nye nøkler.
+
+Skjermen har nå et kort **Tømming** under oppgavene. Det viser neste tømming av matavfall, restavfall, papir og glass for Vatnaneset 5. Er tømmingen i dag eller i morgen, er den markert i oransje, så dere husker å sette ut dunken. Trykk på kortet for å se tømmekalenderen for de neste månedene.
+
+- Datoene hentes fra tømmekalenderen på bir.no (den samme som BIR-appen viser), høyst to ganger i døgnet. Flytting på grunn av helligdager er tatt med.
+- **Innstillinger → Infoskjerm:** skru «Tømmedager (BIR)» av og på, og endre adressen under **Tømmedager** hvis dere flytter.
+- Når kortet er på, viser «Oppgaver i dag» fem oppgaver i stedet for sju, så alt får plass.
+- Får vi ikke kontakt med BIR, vises datoene vi hentet sist. Funksjonen prøver igjen etter en time.

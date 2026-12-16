@@ -9,7 +9,7 @@
 //                    POST {"action":"priser","navn":["Melk","Kjøttdeig"],"force":false}. Kun familiemedlemmer.
 //   sok            – søk etter en vare på tvers av kjedene (fra Kassalapp). Kun familiemedlemmer.
 //   ean-oppslag    – slår opp en skannet strekkode {ean} i Kassalapp: navn, bilde og pris i hver kjede.
-//   skjerm         – data til skjermvisningen: bussavganger (Entur), værmelding (MET/yr) og nyheter (NRK). {stopp, lat, lon}
+//   skjerm         – data til skjermvisningen: bussavganger (Entur), værmelding (MET/yr), nyheter (NRK) og tømmedager (BIR). {stopp, lat, lon, tomming: adresse}
 //   butikker-naer  – hvilke kjeder har butikk innenfor {lat, lng, km} (fra Kassalapp). Lagres i innstillinger.
 //   push-abonner   – lagrer push-abonnementet for denne telefonen (familiemedlem).
 //   push-avslutt   – fjerner et push-abonnement.
@@ -720,6 +720,78 @@ async function nyheter(kilder: string[]) {
   return { saker, feil };
 }
 
+// ---------- Tømmedager fra BIR ----------
+// BIR har ikke et åpent API for tømmekalenderen, så vi leser de samme sidene som bir.no viser:
+// adressesøket gir adressens ID, og tømmekalender-siden har datoene for de neste månedene per avfallstype.
+// Svaret lagres i pris_cache («skjerm:tomming:<adresse>») og hentes på nytt høyst to ganger i døgnet.
+const BIR = "https://bir.no";
+const BIR_TYPER: Record<string, string> = {
+  matavfall: "mat", restavfall: "rest", papirogplast: "papir", glassogmetall: "glass", plastemballasje: "plast",
+};
+const BIR_MND = ["januar", "februar", "mars", "april", "mai", "juni", "juli", "august", "september", "oktober", "november", "desember"];
+const birHeaders = { "User-Agent": "BraRyd-familieplanlegger/1.0 github.com/Jurgmaister/braryd-family", "Accept": "text/html,application/json" };
+
+function lesTommekalender(html: string) {
+  const datoer = new Map<string, Set<string>>();
+  for (const del of html.split(/class="month-container"/).slice(1)) {
+    const tittel = rensTekst(del.match(/class="month-title"[^>]*>([^<]*)</)?.[1] || "").trim().toLowerCase();
+    const [mndNavn, arTekst] = tittel.split(/\s+/);
+    const mnd = BIR_MND.indexOf(mndNavn), ar = Number(arTekst);
+    if (mnd < 0 || !ar) continue;
+    for (const rad of del.split(/class="category-row"/).slice(1)) {
+      const ikon = (rad.match(/trashicons\/([A-Za-z]+)\.svg/)?.[1] || "").toLowerCase();
+      const type = BIR_TYPER[ikon];
+      if (!type) continue;
+      for (const m of rad.matchAll(/class="date-item-date"[^>]*>\s*(\d{1,2})\./g)) {
+        const dato = `${ar}-${String(mnd + 1).padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+        if (!datoer.has(dato)) datoer.set(dato, new Set());
+        datoer.get(dato)!.add(type);
+      }
+    }
+  }
+  return [...datoer.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([dato, t]) => ({ dato, typer: [...t] }));
+}
+
+async function hentTomming(adresse: string) {
+  const svarSok = await fetch(`${BIR}/api/search/AddressSearch?q=${encodeURIComponent(adresse)}&s=false`, { headers: birHeaders });
+  if (!svarSok.ok) throw new Error(`BIR svarte ${svarSok.status} på adressesøket`);
+  const treff: any[] = await svarSok.json().catch(() => []);
+  const vask = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
+  const valgt = treff.find((t) => vask(t.Title || "") === vask(adresse)) || treff[0];
+  if (!valgt?.Id) throw new Error(`Fant ikke «${adresse}» hos BIR`);
+  const res = await fetch(`${BIR}/adressesoek/toemmekalender/?rId=${encodeURIComponent(valgt.Id)}`, { headers: birHeaders });
+  if (!res.ok) throw new Error(`BIR svarte ${res.status} på tømmekalenderen`);
+  const datoer = lesTommekalender(await res.text());
+  if (!datoer.length) throw new Error("Fant ingen tømmedager i kalenderen fra BIR");
+  return { adresse: `${valgt.Title}${valgt.SubTitle ? `, ${valgt.SubTitle}` : ""}`, datoer, hentet: new Date().toISOString() };
+}
+
+async function tomming(adresse: string) {
+  const nokkel = `skjerm:tomming:${adresse.toLowerCase().replace(/\s+/g, " ").trim()}`;
+  const minne = skjermCache.get(nokkel);
+  if (minne && Date.now() - minne.tid < 10 * 60_000) return minne.data;
+  const { data: rad } = await admin.from("pris_cache").select("data, hentet").eq("sok", nokkel).maybeSingle();
+  const lagret = rad?.data;
+  const alder = rad ? Date.now() - Date.parse(rad.hentet) : Infinity;
+  const svar = (d: any) => { skjermCache.set(nokkel, { tid: Date.now(), data: d }); return d; };
+  if (lagret?.datoer?.length && alder < 12 * 3600_000) return svar(lagret);
+  if (lagret?.ventTil && Date.now() < lagret.ventTil) {
+    if (lagret.datoer?.length) return svar(lagret);
+    throw new Error(lagret.feil || "venter");
+  }
+  try {
+    const data = await hentTomming(adresse);
+    await admin.from("pris_cache").upsert({ sok: nokkel, data, hentet: data.hentet });
+    return svar(data);
+  } catch (e: any) {
+    // Prøv igjen om en time; så lenge vises datoene vi har fra før
+    const data = { ...(lagret || {}), feil: String(e?.message || e), ventTil: Date.now() + 3600_000 };
+    await admin.from("pris_cache").upsert({ sok: nokkel, data, hentet: rad?.hentet || new Date(0).toISOString() });
+    if (lagret?.datoer?.length) return svar(data);
+    throw e;
+  }
+}
+
 async function sok(q: string) {
   const s = normaliser(q || "");
   if (s.length < 3) return json({ error: "Skriv minst tre bokstaver" }, 400);
@@ -1084,12 +1156,14 @@ Deno.serve(async (req) => {
       // Deler som er skrudd av på skjermen hentes ikke
       const av = (k: string) => p(k) === false || p(k) === "0" || p(k) === "false";
       const kilder = String(p("kilder") || "nrk,vestland").split(",").map((k) => k.trim()).filter(Boolean);
-      const [buss, vaer, nytt] = await Promise.all([
+      const tommeAdresse = String(p("tomming") || "").trim().slice(0, 100); // tom = tømmedager er skrudd av
+      const [buss, vaer, nytt, tomme] = await Promise.all([
         av("buss") ? null : medCache(`buss:${stopp}`, 25, () => bussavganger(stopp)).catch((e) => ({ feil: String(e.message || e) })),
         av("vaer") ? null : medCache(`vaer:${lat.toFixed(3)},${lon.toFixed(3)}`, 900, () => vaermelding(lat, lon)).catch((e) => ({ feil: String(e.message || e) })),
         av("nyheter") ? { saker: [], feil: [] } : nyheter(kilder).catch((e) => ({ saker: [], feil: [String(e?.message || e)] })),
+        tommeAdresse ? tomming(tommeAdresse).catch((e) => ({ feil: String(e?.message || e) })) : null,
       ]);
-      return json({ buss, vaer, nyheter: nytt.saker, nyhetsfeil: nytt.feil, hentet: new Date().toISOString() });
+      return json({ buss, vaer, nyheter: nytt.saker, nyhetsfeil: nytt.feil, tomming: tomme, hentet: new Date().toISOString() });
     }
     if (action === "artikkel") {
       try { return json(await artikkel(String(p("url") || ""))); } catch (e: any) { return json({ error: String(e?.message || e) }, 400); }

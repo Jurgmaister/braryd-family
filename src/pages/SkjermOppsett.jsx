@@ -18,6 +18,8 @@ export default function SkjermOppsett() {
   const egenStopp = !HOLDEPLASSER.some((h) => h.id === valg.stopp);
   const [stoppTekst, setStoppTekst] = useState(egenStopp ? valg.stopp : '');
   const [visEgen, setVisEgen] = useState(egenStopp);
+  const [tommeTekst, setTommeTekst] = useState(valg.tomme_adresse);
+  useEffect(() => { setTommeTekst(valg.tomme_adresse); }, [valg.tomme_adresse]);
 
   async function endre(endring) {
     try { await lagreSkjerm({ ...valg, ...endring }); } catch (e) { toast(e.message); }
@@ -61,7 +63,7 @@ export default function SkjermOppsett() {
             <Bryter key={d.id} navn={d.navn} info={d.info} paa={!!valg.vis[d.id]} disabled={!klar} onClick={() => veksleDel(d.id)} />
           ))}
         </ul>
-        <p className="muted liten">Klokken og datoen vises alltid. Det du skrur av, gir plass til resten. Trykk på kalender, middag, oppgaver, vær eller nyheter på skjermen for mer.</p>
+        <p className="muted liten">Klokken og datoen vises alltid. Det du skrur av, gir plass til resten. Trykk på kalender, middag, oppgaver, vær, tømming eller nyheter på skjermen for mer.</p>
       </section>
 
       {valg.vis.buss && (
@@ -100,6 +102,26 @@ export default function SkjermOppsett() {
             <Segment verdier={[7, 14, 30]} tekst={(n) => `${n} dager`} valgt={valg.kal_dager} disabled={!klar} onChange={(n) => endre({ kal_dager: n })} />
           </div>
           <p className="muted liten">På skjermen vises i dag og i morgen. Trykk på kalenderen for å se dagene fremover.</p>
+        </section>
+      )}
+
+      {valg.vis.tomming && (
+        <section className="card stack">
+          <h2 className="h2">Tømmedager</h2>
+          <form className="stack" onSubmit={(e) => {
+            e.preventDefault();
+            const a = tommeTekst.trim();
+            if (a.length < 3) { toast('Skriv adressen, f.eks. Vatnaneset 5'); return; }
+            endre({ tomme_adresse: a });
+          }}>
+            <div className="field">Adresse hos BIR
+              <div className="inputrad">
+                <input value={tommeTekst} onChange={(e) => setTommeTekst(e.target.value)} placeholder="Vatnaneset 5" />
+                <button type="submit" className="btn btn-primary btn-sm" disabled={!klar || tommeTekst.trim() === valg.tomme_adresse}>Bruk</button>
+              </div>
+            </div>
+          </form>
+          <p className="muted liten">Datoene hentes fra tømmekalenderen på bir.no to ganger i døgnet. Trykk på kortet på skjermen for å se de neste månedene.</p>
         </section>
       )}
 

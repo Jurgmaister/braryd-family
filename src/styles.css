@@ -641,7 +641,7 @@ body.skjerm-modus.vis-peker .s-klikk { cursor: pointer; }
 .s-middag-notat { font-size: 24px; color: #6A716B; margin-top: 4px; }
 .s-middag-imorgen { margin-top: 14px; padding-top: 12px; border-top: 2px solid #E7DFD2; font-size: 26px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .s-middag-imorgen span { font-size: 19px; font-weight: 700; color: #6A716B; text-transform: uppercase; letter-spacing: .05em; margin-right: 10px; }
-.s-oppgaver { min-height: 0; }
+.s-oppgaver { min-height: 0; flex: 1; }
 .s-oppg-liste { display: flex; flex-direction: column; }
 .s-oppgave { display: flex; align-items: center; gap: 16px; padding: 11px 0; border-top: 2px solid #E7DFD2; font-size: 28px; }
 .s-oppg-liste .s-oppgave:first-child { border-top: 0; }
@@ -685,3 +685,26 @@ body.skjerm-modus.vis-peker .s-klikk { cursor: pointer; }
 .s-pn-qr img { width: 150px !important; height: 150px; max-height: none !important; border-radius: 10px; object-fit: contain !important; flex-shrink: 0; }
 .s-pn-qr span { display: flex; flex-direction: column; font-size: 22px; color: #4A524C; gap: 4px; }
 .s-pn-qr b { font-size: 26px; color: #1F2A24; }
+
+/* Infoskjerm: tømmedager fra BIR */
+.s-tomming { flex: 0 0 auto; padding: 16px 26px 18px; }
+.s-tomming .s-tittel { margin-bottom: 8px; }
+.s-tomming.s-fyll { flex: 1; }
+.s-tomme-liste { display: grid; gap: 10px; }
+.s-tomme { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 6px 10px; margin: 0 -2px; border-radius: 14px; }
+.s-tomme-navn { display: flex; align-items: center; gap: 8px; font-size: 21px; font-weight: 600; color: #6A716B; white-space: nowrap; }
+.s-tomme-prikk { flex: 0 0 auto; display: inline-block; width: 16px; height: 16px; border-radius: 50%; }
+.s-tomme-dato { font-size: 27px; font-weight: 700; white-space: nowrap; }
+.s-tomme.s-snart { background: #F3DCCF; }
+.s-tomme.s-snart .s-tomme-dato { color: #C8613F; }
+.s-pt-forklaring { display: flex; flex-wrap: wrap; gap: 10px 32px; font-size: 22px; color: #3A453E; margin-bottom: 22px; }
+.s-pt-forklaring > span { display: inline-flex; align-items: center; gap: 10px; }
+.s-pt { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 40px; overflow: hidden; }
+.s-pt-mnd { display: flex; flex-direction: column; min-height: 0; }
+.s-pt-rad { display: flex; align-items: baseline; gap: 14px; padding: 7px 12px; margin: 0 -12px; border-radius: 14px; font-size: 25px; }
+.s-pt-rad + .s-pt-rad { border-top: 2px solid #E7DFD2; }
+.s-pt-rad.s-snart { background: #F3DCCF; border-top-color: transparent; }
+.s-pt-rad.s-snart .s-pt-dato { color: #C8613F; }
+.s-pt-dato { flex: 0 0 104px; font-weight: 700; }
+.s-pt-typer { display: flex; flex-direction: column; gap: 2px; }
+.s-pt-type { display: inline-flex; align-items: center; gap: 10px; }
