@@ -279,3 +279,16 @@ Værsymbolene er nå MET Norges egne (de samme som på yr.no, MIT-lisens, ligger
 Skjermen åpner ikke lenger nettsider (på TV eller nettbrett i fullskjerm finnes det ingen tilbakeknapp). Når du trykker på en nyhet, hentes hele saken fra nrk.no som tekst og vises i popupen. Nederst står en QR-kode – skann den for å lese saken på mobilen. Får vi ikke hentet saken (f.eks. hvis NRK ber oss vente), vises ingressen og QR-koden.
 
 Krever at funksjonen oppdateres (**Edge Functions → braryd → Code**, lim inn `supabase/functions/braryd/index.ts`, **Deploy**). Sakene mellomlagres i 6 timer, og bare lenker til nrk.no hentes.
+
+---
+
+## Varsler som kommer i tide (Supabase-klokke)
+
+GitHub kjører planlagte jobber når det passer dem – «hvert kvarter» ble i praksis 1–3 ganger i døgnet, så påminnelser om oppgaver og avtaler kom timer for sent eller ble hoppet over. Nå kaller Supabase selv funksjonen hvert 5. minutt.
+
+1. Kjør **`supabase/varsler_cron.sql`** i SQL Editor (New query → lim inn → Run).
+2. Oppdater funksjonen (**Edge Functions → braryd → Code**, lim inn `index.ts`, **Deploy**).
+
+GitHub-jobben er beholdt som reserve én gang i timen. Påminnelser om oppgaver sendes ikke etter kl. 22 – da kommer de neste morgen.
+
+**Feilsøking:** Under **Admin** står det for hver person om varsler er slått på, og på hvor mange enheter. «Send testvarsel» under Innstillinger forteller nå hva som er galt hvis varselet ikke går. Den som får en oppgave uten å ha varsler på, nevnes i meldingen når oppgaven lagres.

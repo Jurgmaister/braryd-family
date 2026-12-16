@@ -860,7 +860,10 @@ async function sendPush(sub: { endpoint: string; p256dh: string; auth: string },
 type Varsel = { title: string; body: string; url?: string; tag?: string };
 
 // mottakere: liste med e-poster, eller null = alle
+// Siste feil fra push-tjenestene (Apple/Google/Mozilla) – vises ved testvarsel og i svaret fra «varsle»
+let pushFeil: string[] = [];
 async function pushTil(mottakere: string[] | null, varsel: Varsel) {
+  pushFeil = [];
   let q = admin.from("push_abonnement").select("endpoint, p256dh, auth, email");
   if (mottakere) {
     if (!mottakere.length) return 0;
@@ -877,7 +880,11 @@ async function pushTil(mottakere: string[] | null, varsel: Varsel) {
       const res = await sendPush(s, payload, vapid);
       if (res.ok) sendt++;
       else if (res.status === 404 || res.status === 410) borte.push(s.endpoint);
-    } catch { /* én enhet som feiler stopper ikke resten */ }
+      else {
+        const grunn = (await res.text().catch(() => "")).slice(0, 160);
+        pushFeil.push(`${new URL(s.endpoint).hostname} ${res.status}${grunn ? ` ${grunn}` : ""} (${s.email})`);
+      }
+    } catch (e) { pushFeil.push(`${new URL(s.endpoint).hostname}: ${e instanceof Error ? e.message : e} (${s.email})`); }
   }));
   if (borte.length) await admin.from("push_abonnement").delete().in("endpoint", borte);
   return sendt;
@@ -965,6 +972,12 @@ async function varsle() {
   const o = osloDeler(naa);
   const idag = o.dato;
   const sendt: string[] = [];
+  const feil = new Set<string>();
+  const send = async (til: string[] | null, v: Varsel, hva: string) => {
+    const n = await pushTil(til, v);
+    pushFeil.forEach((f) => feil.add(f));
+    sendt.push(`${hva} (${n} levert)`);
+  };
 
   // 1) Oppgaver: start pausede oppgaver igjen når pausen er over (krever familie2.sql)
   await admin.rpc("gjenoppta_pausede").then(() => {}, () => {});
@@ -975,15 +988,14 @@ async function varsle() {
     if (t.varsel === false || t.pauset) continue;           // påminnelse av, eller på pause
     const [vt, vm] = String(t.varsel_tid || "07:00").split(":").map(Number);
     if (naaMin < vt * 60 + vm) continue;                     // ikke klokkeslettet ennå i dag
+    if (naaMin >= 22 * 60 && vt < 22) continue;              // ingen påminnelser om natten – sendes neste morgen
     const personer = tildelteFor(t);
     const til = personer.length ? personer : null;
     if (t.frist === idag && await forsteGang(`oppgave-idag:${t.id}`)) {
-      await pushTil(til, { title: `I dag: ${t.tittel}`, body: !personer.length ? "Frist i dag – hvem tar den?" : personer.length > 1 ? "Påminnelse – frist i dag. Dere er flere på denne." : "Påminnelse – frist i dag.", url: "#/oppgaver", tag: `oppgave-${t.id}` });
-      sendt.push(`idag ${t.tittel}`);
+      await send(til, { title: `I dag: ${t.tittel}`, body: !personer.length ? "Frist i dag – hvem tar den?" : personer.length > 1 ? "Påminnelse – frist i dag. Dere er flere på denne." : "Påminnelse – frist i dag.", url: "#/oppgaver", tag: `oppgave-${t.id}` }, `idag ${t.tittel}`);
     }
     if (t.frist < idag && await forsteGang(`oppgave-forfalt:${t.id}`)) {
-      await pushTil(til, { title: `Over fristen: ${t.tittel}`, body: `Fristen var ${pentDato(t.frist)}.`, url: "#/oppgaver", tag: `oppgave-${t.id}` });
-      sendt.push(`forfalt ${t.tittel}`);
+      await send(til, { title: `Over fristen: ${t.tittel}`, body: `Fristen var ${pentDato(t.frist)}.`, url: "#/oppgaver", tag: `oppgave-${t.id}` }, `forfalt ${t.tittel}`);
     }
   }
 
@@ -1008,15 +1020,14 @@ async function varsle() {
           varsel = { title: h.tittel, body: `${naar[0].toUpperCase()}${naar.slice(1)}${kl}${h.sted ? ` · ${h.sted}` : ""}`, url: "#/", tag: `hendelse-${h.id}-${min}` };
         }
         const personer = eiereFor(h);
-        await pushTil(personer.length && h.type !== "bursdag" ? personer : null, varsel);
-        sendt.push(`hendelse ${h.tittel} ${dato} (${min})`);
+        await send(personer.length && h.type !== "bursdag" ? personer : null, varsel, `hendelse ${h.tittel} ${dato} (${min})`);
       }
     }
   }
 
   // Rydd gamle nøkler
   await admin.from("sendte_varsler").delete().lt("sendt", new Date(naa - 60 * 86400_000).toISOString());
-  return json({ ok: true, tid: `${idag} ${o.time}:${String(o.minutt).padStart(2, "0")}`, sendt });
+  return json({ ok: true, tid: `${idag} ${o.time}:${String(o.minutt).padStart(2, "0")}`, sendt, feil: [...feil] });
 }
 
 // ---------- Ruting ----------
@@ -1107,8 +1118,25 @@ Deno.serve(async (req) => {
       return json({ ok: true });
     }
     if (action === "push-test") {
+      const { count } = await admin.from("push_abonnement").select("endpoint", { count: "exact", head: true }).ilike("email", meg);
       const n = await pushTil([meg], { title: "BraRyd", body: "Varsler virker på denne telefonen 👍", url: "#/innstillinger" });
-      return json({ ok: true, sendt: n });
+      return json({ ok: true, sendt: n, enheter: count ?? 0, feil: pushFeil });
+    }
+    if (action === "push-status") {
+      // Admin: hvor mange enheter hver person har slått på varsler på
+      const { data: jeg } = await admin.from("medlemmer").select("admin").ilike("email", meg).maybeSingle();
+      if (!jeg?.admin) return json({ error: "Bare admin" }, 403);
+      const { data: subs } = await admin.from("push_abonnement").select("email, endpoint");
+      const per: Record<string, { enheter: number; typer: string[] }> = {};
+      for (const s of subs ?? []) {
+        const e = String(s.email || "").toLowerCase();
+        const host = new URL(s.endpoint).hostname;
+        const type = host.includes("apple") ? "iPhone/Mac" : host.includes("google") ? "Android/Chrome" : host.includes("mozilla") ? "Firefox" : host.includes("windows") ? "Windows" : host;
+        per[e] = per[e] || { enheter: 0, typer: [] };
+        per[e].enheter++;
+        if (!per[e].typer.includes(type)) per[e].typer.push(type);
+      }
+      return json({ ok: true, per });
     }
     if (action === "send-melding") {
       if (!(await harRett(meg, "push"))) return json({ error: "Du har ikke tilgang til å sende meldinger" }, 403);
@@ -1177,7 +1205,7 @@ Deno.serve(async (req) => {
       const n = await pushTil(mottakere, {
         title: `Ny oppgave: ${t.tittel}`, body: `Fra ${fra}${t.frist ? ` · frist ${pentDato(t.frist)}` : ""}${andre}`, url: "#/oppgaver",
       });
-      return json({ ok: true, sendt: n, mottakere: mottakere.length });
+      return json({ ok: true, sendt: n, mottakere: mottakere.length, feil: pushFeil });
     }
     return json({ error: "Ukjent handling" }, 400);
   } catch (e) {

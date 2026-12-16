@@ -189,7 +189,7 @@ function HurtigOppgave({ medlemmer, meg, filter, onFlereValg }) {
       felt.current?.focus();
       if (hvem && hvem !== meg) {
         const svar = await callFunction('oppgave-tildelt', { id: lagret.id, nye: [hvem] }).catch(() => null);
-        toast(svar?.sendt ? `Lagt til – ${navnFor(medlemmer, hvem)} har fått varsel` : 'Lagt til');
+        toast(svar?.sendt ? `Lagt til – ${navnFor(medlemmer, hvem)} har fått varsel` : svar ? `Lagt til – men ${navnFor(medlemmer, hvem)} har ikke varsler slått på` : 'Lagt til');
       } else toast('Lagt til');
     } catch (err) { toast(err.message); } finally { setJobber(false); }
   }
@@ -311,7 +311,8 @@ function OppgaveSkjema({ oppgave, medlemmer, meg, kan, onClose }) {
       const nye = tildelteFor(lagret).filter((e) => !foer.includes(e) && e !== meg);
       if (nye.length) {
         const svar = await callFunction('oppgave-tildelt', { id: lagret.id, nye }).catch(() => null);
-        toast(svar?.sendt ? `Lagret – ${nye.map((e) => navnFor(medlemmer, e)).join(' og ')} har fått varsel` : 'Lagret');
+        const navn = nye.map((e) => navnFor(medlemmer, e)).join(' og ');
+        toast(svar?.sendt ? `Lagret – ${navn} har fått varsel` : svar ? `Lagret – men ${navn} har ikke varsler slått på` : 'Lagret');
       } else toast('Lagret');
       onClose();
     } catch (e) { toast(e.message); } finally { setJobber(false); }

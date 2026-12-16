@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { supabase, callFunction } from '../supabase.js';
 import { useMedlemmer, lastMedlemmerPaaNytt, useErAdmin, RETTER, harRett, fargeFor } from '../data.js';
 import { initialer as initialerFor } from '../util.js';
@@ -20,6 +20,11 @@ export default function Admin() {
   const erAdmin = useErAdmin();
   const [passordFor, setPassordFor] = useState(null);
   const [lagrer, setLagrer] = useState('');
+  const [push, setPush] = useState(null); // { email: { enheter, typer } }
+  useEffect(() => {
+    if (!erAdmin) return;
+    callFunction('push-status').then((r) => setPush(r?.per || {})).catch(() => setPush({}));
+  }, [erAdmin]);
 
   if (!erAdmin) {
     return (
@@ -53,6 +58,12 @@ export default function Admin() {
             <div className="vokse">
               <p className="lagret-navn">{m.navn}{m.admin ? ' · admin' : ''}</p>
               <p className="muted liten">{m.email}</p>
+              {push && (() => {
+                const p = push[m.email.toLowerCase()];
+                return p
+                  ? <p className="liten ok-tekst">Varsler på · {p.enheter} {p.enheter === 1 ? 'enhet' : 'enheter'} ({p.typer.join(', ')})</p>
+                  : <p className="liten advarsel-tekst">Varsler er ikke slått på</p>;
+              })()}
             </div>
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPassordFor(m)}>Nytt passord</button>
           </div>

@@ -242,7 +242,12 @@ function Varsler() {
           <p className="ok-tekst">✔︎ Varsler er på</p>
           <div className="knapperad">
             <button type="button" className="btn btn-ghost btn-sm" disabled={jobber}
-              onClick={() => gjor(async () => { const r = await callFunction('push-test'); if (!r.sendt) throw new Error('Fikk ikke sendt. Slå varsler av og på igjen.'); }, 'Testvarsel sendt')}>Send testvarsel</button>
+              onClick={() => gjor(async () => {
+                const r = await callFunction('push-test');
+                if (r.sendt) return;
+                if (!r.enheter) throw new Error('Denne telefonen er ikke registrert hos oss. Trykk «Slå av» og så «Slå på varsler» igjen.');
+                throw new Error(`Push-tjenesten avviste varselet${r.feil?.[0] ? `: ${r.feil[0]}` : ''}. Send denne teksten til den som drifter appen.`);
+              }, 'Testvarsel sendt – det skal komme om noen sekunder')}>Send testvarsel</button>
             <button type="button" className="btn btn-ghost btn-sm" disabled={jobber} onClick={() => gjor(slaaAvPush, 'Varsler er slått av')}>Slå av</button>
           </div>
         </>

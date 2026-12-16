@@ -1,12 +1,12 @@
 name: Send varsler
 
-# Sjekker hvert kvarter om det skal sendes push-varsler:
-# oppgaver med frist i dag / over fristen, kalenderhendelser og bursdager.
-# Funksjonen husker hva som er sendt, så ingenting sendes to ganger.
+# Reserve: Supabase kaller «varsle» hvert 5. minutt (supabase/varsler_cron.sql).
+# GitHub kjører planlagte jobber bare når det passer dem (i praksis 1–3 ganger i døgnet),
+# så denne er bare en ekstra sikring. Funksjonen husker hva som er sendt, så ingenting sendes to ganger.
 
 on:
   schedule:
-    - cron: "*/15 * * * *"
+    - cron: "7 * * * *"
   workflow_dispatch:
 
 jobs:
