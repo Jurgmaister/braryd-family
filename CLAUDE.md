@@ -59,9 +59,9 @@ Skriv commit-meldinger på norsk som beskriver endringen for brukeren. Push til 
 
 ## Status (16. desember 2026)
 
-- `varsler_cron.sql` er kjørt. Det er ikke bekreftet at den nye `index.ts` er deployet (den har `push-status`, feilmeldinger fra push-tjenestene og stopp for påminnelser om natten). Kontroll: `select status_code, content, created from net._http_response order by created desc limit 5;` skal vise status 200 omtrent hvert 5. minutt.
+- `varsler_cron.sql` er kjørt, og `index.ts` med `push-status` er deployet (bekreftet 16.12.2026). Kontroll: `select status_code, content, created from net._http_response order by created desc limit 5;` skal vise status 200 omtrent hvert 5. minutt.
 - Testvarsel virker på Jørgens telefon. De andre må slå på varsler i appen (åpnes fra Hjem-skjermen på iPhone). Admin-siden viser hvem som har varsler på.
 - Ikke bekreftet med ekte data: at NRK-artikler hentes riktig i lesevisningen på infoskjermen.
 - Mulige neste steg som er nevnt: at det skal registreres hvem som krysser av oppgaver på skjermen (i dag registreres skjerm-innloggingen).
-- Tømmekort fra BIR på infoskjermen (grenen `skjerm-tommedager`): krever at `index.ts` deployes. Kortet står nede til høyre under bussen (`s-hoyre`); kortet «vær time for time» (`vaer_timer`) er fjernet, været finnes øverst og i værpopupen. Skjermen viser maks 3 busser per retning (valg 1–3), ellers får ikke tømmekortet plass.
+- Tømmekort fra BIR på infoskjermen: publisert 16.12.2026, og `index.ts` med `tomming` er deployet i Supabase (testet: henter datoer for Vatnaneset 5). Kortet står nede til høyre under bussen (`s-hoyre`); kortet «vær time for time» (`vaer_timer`) er fjernet, været finnes øverst og i værpopupen. Skjermen viser maks 3 busser per retning (valg 1–3), ellers får ikke tømmekortet plass.
 - Kjent: kalenderkortet på skjermen kutter «I morgen» når det er fire avtaler i dag (fantes før tømmekortet).
